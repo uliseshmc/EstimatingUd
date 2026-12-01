@@ -10,12 +10,15 @@
 #SBATCH --account=masel
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh. Needs $DATA_HUMCHIMPORANGOR114/install
-# (eti install) and, for the intergenic regions, $DATA_HUMCHIMPORANGOR114/intergenic_coordinates/
-# written by notebooks/01_location_inter_intragenic.ipynb.
+# (eti install) and $DATA_HUMCHIMPORANGOR114/intergenic_coordinates/ written by `ud intergenic-coords`.
+# Intergenic sequence farther than 3 kb from the neighbouring protein-coding genes, repeats masked.
+# A raw folder that already holds fragments is refused; submit with REPLACE_EXISTING=1 to have eti delete it first.
 
 source "$SLURM_SUBMIT_DIR/scripts/download/_env.sh"
 
 OUT="$DATA/distalIG/alldata_chrm${CHRM}"
+prepare_outdir "$OUT"
 eti alignments -i "$DATA/install" -od "$OUT" --align_name "10_primates.epo" --ref human \
-    --mask "$DATA/allAR_1column.txt" --ref_coords "$DATA/intergenic_coordinates/chrom${CHRM}_distal_IG_coordinates.tsv"
+    --mask "$DATA/allAR_1column.txt" --ref_coords "$DATA/intergenic_coordinates/chrom${CHRM}_distal_IG_coordinates.tsv" \
+    ${ETI_FORCE[@]+"${ETI_FORCE[@]}"}
 mask_report "$OUT"

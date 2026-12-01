@@ -10,8 +10,9 @@
 #SBATCH --account=masel
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
+# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/04_fit.sh
 
 source "$SLURM_SUBMIT_DIR/scripts/slurm/_env.sh"
 
-ud fit --chrm "$CHROMOSOME" --submodel singlent
-ud fit --chrm "$CHROMOSOME" --submodel trinuc
+ud fit --chrm "$CHROMOSOME" --submodel singlent ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}
+ud fit --chrm "$CHROMOSOME" --submodel trinuc ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}

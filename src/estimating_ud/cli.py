@@ -12,7 +12,15 @@ from pathlib import Path
 import click
 
 from estimating_ud.config import DATA_ENV, RESULTS_ENV, results_dir
-from estimating_ud.regions import CHROMOSOMES, CHROMOSOMES_NO_Y, QUALITY_THRESHOLD, QUALITY_WINDOW, SUBMODELS
+from estimating_ud.regions import (
+    CHROMOSOMES,
+    CHROMOSOMES_NO_Y,
+    NONCDS_REGIONS,
+    QUALITY_THRESHOLD,
+    QUALITY_WINDOW,
+    REGIONS,
+    SUBMODELS,
+)
 
 
 def chrm_option(f):
@@ -31,6 +39,26 @@ def submodel_option(f):
         type=click.Choice(SUBMODELS),
         help="Substitution model family: singlent (motif length 1) or trinuc (motif length 3).",
     )(f)
+
+
+def region_option(choices):
+    """``--region`` (repeatable): limit a stage to some of ``choices``; every one of them when omitted."""
+
+    def decorator(f):
+        return click.option(
+            "--region",
+            "regions",
+            multiple=True,
+            type=click.Choice(choices),
+            help=f"Region(s) to process; repeatable. Default: all ({', '.join(choices)}).",
+        )(f)
+
+    return decorator
+
+
+def selected(regions, choices):
+    """The regions given on the command line, once each and in the order given; all ``choices`` if none."""
+    return tuple(dict.fromkeys(regions)) or tuple(choices)
 
 
 def data_root_option(f):
@@ -98,38 +126,72 @@ def genic_coords(data_root, chromosomes, outdir):
         click.echo(path)
 
 
+@main.command("intergenic-coords")
+@data_root_option
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    default=CHROMOSOMES,
+    help="Chromosome(s) to write; repeatable. Default: 1-22, X and Y.",
+)
+@click.option(
+    "--outdir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Where to write the tables. Defaults to <data root>/intergenic_coordinates, replacing the tables there.",
+)
+@click.option(
+    "--proximal-distance",
+    type=click.IntRange(min=0),
+    default=3000,
+    show_default=True,
+    help="Bases next to a protein-coding gene that count as proximal.",
+)
+def intergenic_coords(data_root, chromosomes, outdir, proximal_distance):
+    """Write the gene, intergenic, proximal 5', proximal 3' and distal tables read by eti alignments --ref_coords."""
+    from estimating_ud import intergenic_coords as stage
+
+    for path in stage.run(data_root, chromosomes, outdir, proximal_distance=proximal_distance):
+        click.echo(path)
+
+
 @main.command("filter-noncds")
 @chrm_option
 @submodel_option
+@region_option(NONCDS_REGIONS)
 @data_root_option
-def filter_noncds(chrm, submodel, data_root):
+def filter_noncds(chrm, submodel, regions, data_root):
     """Stage 3: filter every non-cds region (intergenic classes, intronsAR, utr5, utr3, introns)."""
     from estimating_ud.stages import filter_noncds as stage
 
-    for path in stage.run(chrm, submodel, data_root):
+    for path in stage.run(chrm, submodel, data_root, selected(regions, NONCDS_REGIONS)):
         click.echo(path)
 
 
 @main.command("human-seq")
 @chrm_option
+@region_option(REGIONS)
 @data_root_option
-def human_seq(chrm, data_root):
+def human_seq(chrm, regions, data_root):
     """Concatenate the Human sequence of all nine regions (writes human_seq.fa)."""
     from estimating_ud.stages import human_seq as stage
 
-    for path in stage.run(chrm, data_root):
+    for path in stage.run(chrm, data_root, selected(regions, REGIONS)):
         click.echo(path)
 
 
 @main.command("fit")
 @chrm_option
 @submodel_option
+@region_option(REGIONS)
 @data_root_option
-def fit(chrm, submodel, data_root):
+def fit(chrm, submodel, regions, data_root):
     """Stage 4: fit the substitution model of every region and pickle the result."""
     from estimating_ud.stages import fit as stage
 
-    for path in stage.run(chrm, submodel, data_root):
+    for path in stage.run(chrm, submodel, data_root, selected(regions, REGIONS)):
         click.echo(path)
 
 

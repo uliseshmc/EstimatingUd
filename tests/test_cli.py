@@ -1,9 +1,13 @@
+import importlib
+
+import pytest
 from click.testing import CliRunner
 
 from estimating_ud.cli import main
+from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
-    ["align-cds"], ["genic-coords"], ["filter-noncds"], ["human-seq"], ["fit"], ["constraint"],
+    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["filter-noncds"], ["human-seq"], ["fit"], ["constraint"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
 ]
@@ -32,5 +36,43 @@ def test_data_root_from_env(data_root, monkeypatch):
 
 def test_bad_chromosome_rejected():
     result = CliRunner().invoke(main, ["fit", "--chrm", "23", "--submodel", "trinuc", "--data-root", "."])
+    assert result.exit_code == 2
+    assert "Invalid value" in result.output
+
+
+@pytest.mark.parametrize(
+    ("command", "module", "extra", "all_regions"),
+    [
+        ("filter-noncds", "filter_noncds", ["--submodel", "trinuc"], NONCDS_REGIONS),
+        ("human-seq", "human_seq", [], REGIONS),
+        ("fit", "fit", ["--submodel", "trinuc"], REGIONS),
+    ],
+)
+def test_region_option_limits_a_stage(command, module, extra, all_regions, tmp_path, monkeypatch):
+    stage = importlib.import_module(f"estimating_ud.stages.{module}")
+    calls = []
+    monkeypatch.setattr(stage, "run", lambda *args: calls.append(args) or [])
+    runner = CliRunner()
+    base = [command, "--chrm", "22", *extra, "--data-root", str(tmp_path)]
+
+    result = runner.invoke(main, [*base, "--region", "utr5", "--region", "introns", "--region", "utr5"])
+    assert result.exit_code == 0, result.output
+    assert calls[-1][-1] == ("utr5", "introns")  # once each, in the order given
+
+    result = runner.invoke(main, base)
+    assert result.exit_code == 0, result.output
+    assert calls[-1][-1] == tuple(all_regions)  # no --region: every region of the stage
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["filter-noncds", "--chrm", "22", "--submodel", "trinuc", "--region", "cds"],  # cds is not a non-cds region
+        ["human-seq", "--chrm", "22", "--region", "introns5UTR"],  # class retired in 2026-11
+        ["fit", "--chrm", "22", "--submodel", "trinuc", "--region", "nonsense"],
+    ],
+)
+def test_unknown_region_rejected(args, tmp_path):
+    result = CliRunner().invoke(main, [*args, "--data-root", str(tmp_path)])
     assert result.exit_code == 2
     assert "Invalid value" in result.output

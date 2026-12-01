@@ -11,8 +11,9 @@
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
 # Stage 3 now also filters utr5, utr3 and introns (the former stage 2), hence the longer limit.
+# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/03_filter_noncds.sh
 
 source "$SLURM_SUBMIT_DIR/scripts/slurm/_env.sh"
 
-ud filter-noncds --chrm "$CHROMOSOME" --submodel singlent
-ud filter-noncds --chrm "$CHROMOSOME" --submodel trinuc
+ud filter-noncds --chrm "$CHROMOSOME" --submodel singlent ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}
+ud filter-noncds --chrm "$CHROMOSOME" --submodel trinuc ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}

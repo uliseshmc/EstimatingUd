@@ -10,7 +10,8 @@
 #SBATCH --account=masel
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
+# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/03b_human_seq.sh
 
 source "$SLURM_SUBMIT_DIR/scripts/slurm/_env.sh"
 
-ud human-seq --chrm "$CHROMOSOME"
+ud human-seq --chrm "$CHROMOSOME" ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}
