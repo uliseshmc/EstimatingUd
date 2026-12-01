@@ -5,7 +5,7 @@
 #SBATCH --array=1-24
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --mem=40gb
+#SBATCH --mem=10gb
 #SBATCH --time=8:00:00
 #SBATCH --account=masel
 #SBATCH --partition=standard
