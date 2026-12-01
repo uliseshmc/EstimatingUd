@@ -128,8 +128,6 @@ neutral reference. The results of the old classes (`introns5UTR`, `introns3UTR`,
 - **Leftovers.** `<data root>/trial_step4/` (chr22 trial of 2026-11-24, about 29 MB) and the job
   folders under `~/.claude-science-scratch/` can be deleted once nothing refers to them; one of those
   folders holds the only cluster copy of the old intergenic coordinate tables.
-- **Stale figures.** `results/figures/alignment_quality_spscore_{50bp,100bp,60bp_subset}.png` come
-  from earlier window settings and the old intergenicAR data; nothing re-draws them.
 
 ## Environment
 

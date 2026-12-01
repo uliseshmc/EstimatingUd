@@ -143,8 +143,11 @@ filtered ENS is 0.9836 +/- 0.0009 of the unfiltered one, and the filtered alignm
 
 The exploratory notebooks in `notebooks/exploratory/` support the choice of settings:
 `plotting_alignment_quality.ipynb` plots the per-window `sp_score` distribution of the
-chromosome 22 step 1 files for several window sizes (figures in
-`results/figures/alignment_quality_spscore_*.png`), and `app_alignment_quality.ipynb` checks
+chromosome 22 step 1 files of intergenicAR and distalIG for one window size, `WINDOW` in its
+second cell (60 columns, drawn to `results/figures/alignment_quality_spscore_60bp.png`). The
+figures for 50 and 100 columns, and a 60-column subset, were drawn in October 2026 from the
+earlier intergenicAR data and removed on 2026-12-01; set `WINDOW` and re-run the notebook to
+draw another size. `app_alignment_quality.ipynb` checks
 that `filter_windows_spscore` reproduces the clean-window subset selected there. The
 defaults, 60 columns and 0.5, come from that chromosome 22 exploration.
 
