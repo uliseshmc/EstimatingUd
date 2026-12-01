@@ -9,7 +9,8 @@ every remaining column whatever the local alignment quality. Mis-aligned stretch
 excess divergence and inflate the neutral rate matrix that every constraint is measured
 against. This branch keeps only the windows of intergenicAR whose sum-of-pairs score beats a
 threshold and refits the trinucleotide model on them, so the fit can be compared with the
-stage 4 intergenicAR fit. It is exploratory: stage 5 never reads its output.
+stage 4 intergenicAR fit. It is exploratory: stage 5 never reads its output. Only
+`scripts/uobs_quality_aligned.py` (step 5 below) uses the fit as the neutral reference.
 
 Three `ud quality` commands, implemented in `src/estimating_ud/stages/quality.py`, run in
 order per chromosome; a fourth summarises the fits of every chromosome in one table. A
@@ -150,6 +151,61 @@ earlier intergenicAR data and removed on 2026-12-01; set `WINDOW` and re-run the
 draw another size. `app_alignment_quality.ipynb` checks
 that `filter_windows_spscore` reproduces the clean-window subset selected there. The
 defaults, 60 columns and 0.5, come from that chromosome 22 exploration.
+
+## Step 5: U_obs with the quality-aligned fit as the neutral reference
+
+```
+python scripts/uobs_quality_aligned.py [--window 60 --threshold 0.5] [--out <folder>]
+```
+
+`scripts/uobs_quality_aligned.py` is a stand-alone script, not a `ud` command. It repeats the
+main calculation of U_obs (`ud constraint`, then the arithmetic of notebooks 02 and 05) for the
+trinucleotide model with one change: the neutral rate matrix comes from the step 3 fit and
+not from the stage 4 intergenicAR fit. For every class and chromosome it computes the ENS
+under the class's own rate matrix (`selfQ` 1) and under the quality-aligned intergenicAR
+matrix with the class's own motif frequencies (`selfQ` 0), and
+`constraint = (ENS_selfQ0 - ENS_selfQ1) / ENS_selfQ0`, with the functions of
+`stages/constraint.py`. The step 4 table cannot be used for this: it holds the ENS of
+intergenicAR under its own motif frequencies, which no constraint uses. The mutation supply
+`UT`, the class lengths and the mutation rates are read, unchanged, from the tables notebook
+04 wrote, so notebooks 03 and 04 must have run first. The script changes none of the main
+tables and refuses to replace an existing table unless `--overwrite` is given.
+
+It writes four tables to `results/tables` (or `--out`); `<tag>` is
+`qualityneutral_window<W>_qualitythreshold<T>`:
+
+| Table | Layout |
+| --- | --- |
+| `trinuc_ENS_<tag>.csv` | as `trinuc_ENS.csv`; the `IGAR` rows repeat the step 4 table |
+| `trinuc_constraint_<tag>.csv` | as `trinuc_constraint.csv` |
+| `trinuc_constraint_mean_sem_<tag>.csv` | as `trinuc_constraint_mean_sem.csv` |
+| `Uobs_<tag>.csv` | notebook 05's `alldata_df`; total U_d is the sum of `Udregion` |
+
+`--neutral main` uses the stage 4 fit instead (tag `mainneutral`). It must reproduce
+`trinuc_ENS.csv`, `trinuc_constraint.csv`, `trinuc_constraint_mean_sem.csv` and notebook 05's
+total, which is how the script is validated; give it an `--out` folder outside
+`results/tables`. `--from-constraint FILE` skips the fit files and starts from an existing
+constraint table.
+
+The script loads every fit pickle, so run it in a SLURM job, not on a login node. It has no
+wrapper. On 2026-12-01 one run took about a minute and peaked at 5.1 GB.
+
+Result of the run of 2026-12-01 (window 60, threshold 0.5; chromosomes 1-22 and X). With the
+stage 4 reference the script reproduced the three main tables byte for byte. With the
+quality-aligned reference the neutral ENS of a class is on average 0.9836 of the stage 4
+value (0.971 to 0.992 over classes and chromosomes), every constraint is lower, and total
+U_d is 6.4426 against 7.1724 (-10.2%):
+
+| Class | Constraint, stage 4 reference | Constraint, quality-aligned | Udregion, stage 4 reference | Udregion, quality-aligned |
+| --- | --- | --- | --- | --- |
+| cds | 0.6216 | 0.6152 | 0.7480 | 0.7404 |
+| introns | 0.1879 | 0.1743 | 3.0838 | 2.8619 |
+| intronsAR | 0.0972 | 0.0821 | 1.5938 | 1.3465 |
+| utr3 | 0.3318 | 0.3206 | 0.2328 | 0.2250 |
+| utr5 | 0.5601 | 0.5527 | 0.0969 | 0.0956 |
+| proximal5IG | 0.3371 | 0.3260 | 0.2284 | 0.2209 |
+| proximal3IG | 0.1928 | 0.1793 | 0.0912 | 0.0848 |
+| distalIG | 0.0744 | 0.0588 | 1.0976 | 0.8674 |
 
 ## SLURM
 
