@@ -52,12 +52,19 @@ prepare_outdir() {
 # '?' because not every fragment overlaps an annotated repeat). Pass "short" for regions made
 # of short pieces (utr5, utr3): most of their fragments contain no repeat, so only the masked
 # share is informative (chromosome 22: 17% for utr5, 22% for utr3).
-mask_report() {
-    local dir=$1 n_total n_nomask
+mask_report() (
+    # Runs in a subshell with errexit and pipefail off: this report is informational and is the last
+    # command of the wrappers, so nothing in it may decide the exit status of the job. Under
+    # `set -euo pipefail`, `find | head -200` ended finished downloads as FAILED in SLURM: find is
+    # stopped by SIGPIPE once head has its 200 lines (exit 141 whenever the folder holds more files
+    # than fit the pipe buffer; 44 of 48 utr5/utr3 tasks on 2026-11-24).
+    set +e +o pipefail
+    dir=$1
     n_total=$(find "$dir" -maxdepth 1 -name '*.fa' | wc -l)
     n_nomask=$(find "$dir" -maxdepth 1 -name '*.fa' -print0 | xargs -0 -r grep -L '?' | wc -l)
     echo "mask report for $dir: $n_nomask of $n_total fragments contain no '?'"
-    find "$dir" -maxdepth 1 -name '*.fa' | head -200 | xargs -r awk '
+    # sed reads the whole listing (head would close the pipe after 200 lines)
+    find "$dir" -maxdepth 1 -name '*.fa' | sed -n '1,200p' | xargs -r awk '
         /^>/ { keep = ($0 ~ /^>homo_sapiens/) ; next }
         keep { masked += gsub(/\?/, ""); total += length($0) }
         END { if (total) printf "mask report: %.1f%% of %d sampled human bases are masked (?)\n", 100*masked/total, total+masked }'
@@ -67,7 +74,6 @@ mask_report() {
     if [ -d "$dir/not_completed" ]; then
         echo "not_completed records: $(ls "$dir/not_completed" | wc -l)"
     fi
-    # always succeed: this is the last command of the wrappers, and a non-zero status here used to
-    # mark finished downloads as FAILED in SLURM whenever there was no not_completed folder
-    return 0
-}
+    echo "mask report: done"
+    exit 0
+)
