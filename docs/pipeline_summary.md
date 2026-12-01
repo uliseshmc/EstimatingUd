@@ -3,8 +3,9 @@
 Drafted on 2026-11-23 with an AI assistant from a reading of this repository; check it against the code before citing it.
 Sources read: `CLAUDE.md`, `README.md`, `pyproject.toml`, all of `src/estimating_ud/`, the five files in `docs/`,
 all wrappers in `scripts/`, notebooks 01 to 05 and the exploratory notebooks, and the tables in `results/tables/`.
-It describes the working tree of 2026-11-23, the state committed together with this file.
-Nothing was re-run to write it; every number below is read from the saved tables.
+It described the working tree of 2026-11-23. Updated on 2026-12-01, also with an AI assistant, for the classes
+defined by coordinates (`ud genic-coords`, `ud intergenic-coords`) and the re-run of 2026-11-30; sections 4 to 8
+describe that state. Every number below is read from the saved tables.
 
 ## 1. The question in one paragraph
 
@@ -62,12 +63,16 @@ U_d = sum over regions r of  C_r * U_T,r
 | Name in the code | What it is | How it is sampled |
 | --- | --- | --- |
 | `cds` | Protein-coding sequence | One-to-one orthologous coding sequences (`eti homologs`), codon-aligned by the pipeline |
-| `introns_nonUTR` | Intron body | Gene spans with coding sequence and all repeats masked, between the first and last masked position |
-| `introns5UTR`, `introns3UTR` | The two ends of each gene span | The same alignments, before the first and after the last masked position (see section 7) |
+| `utr5`, `utr3` | 5' and 3' untranslated regions | Exons of each protein-coding gene's canonical transcript outside its coding sequence, 5' or 3' by gene strand (`ud genic-coords`); repeats masked |
+| `introns` | Introns of protein-coding genes | Merged protein-coding gene spans with every exon and all repeats masked (`ud genic-coords`) |
 | `intronsAR` | Ancestral repeats inside genes | Gene spans with everything except ancestral repeats masked |
-| `intergenicAR` | Ancestral repeats between genes: **the neutral reference** | Intergenic space with everything except ancestral repeats masked |
-| `proximal5IG`, `proximal3IG` | Intergenic sequence within 5 kb of a gene | Intergenic coordinates from notebook 01, repeats masked |
-| `distalIG` | The rest of the intergenic sequence | Intergenic coordinates from notebook 01, repeats masked |
+| `intergenicAR` | Ancestral repeats between genes: **the neutral reference** | All sequence outside protein-coding gene spans (`ud intergenic-coords`), everything except ancestral repeats masked |
+| `proximal5IG`, `proximal3IG` | Intergenic sequence within 3 kb upstream (5') or downstream (3') of a protein-coding gene, by gene strand | `ud intergenic-coords`, repeats masked |
+| `distalIG` | The rest of the intergenic sequence | `ud intergenic-coords`, repeats masked |
+
+Genic means protein-coding: non-coding genes (lncRNA, pseudogenes, small RNAs) count as intergenic unless they lie
+inside a protein-coding gene span. In gaps shorter than 6 kb there is no distal sequence; the rules are in
+`docs/pipeline_downloaddata.md`.
 
 ## 5. Step by step
 
@@ -78,11 +83,10 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | Step | Command or notebook | What it does | Output | SLURM wrapper (memory / time requested) |
 | --- | --- | --- | --- | --- |
 | Download | `eti download`, `eti install` | Local copy of Ensembl 114 alignment and annotation | `install/` | run by hand |
-| Coordinates | `eti dump-genes`, notebook 01 | Intergenic, proximal and distal coordinates | `intergenic_coordinates/*.tsv` | notebook |
+| Coordinates | `ud genic-coords`, `ud intergenic-coords` | UTR, gene-span, intergenic, proximal and distal coordinates | `genic_coordinates/*.tsv`, `intergenic_coordinates/*.tsv` | run by hand |
 | Region sampling | `eti homologs`, `eti alignments` | One folder of raw fragments per region and chromosome | `<region>/alldata_chrm<chr>/` | `scripts/download/*.sh` (16 GB / 2 days) |
 | Stage 1 | `ud align-cds` | Rename species, trim stop codons, codon-align, drop gapped or masked positions | `cds/chrm<chr>/*_filtered.fa` | `01_align_cds.sh` (4 GB / 4 h) |
-| Stage 2 | `ud filter-introns` | Split intron alignments into 5' end, 3' end and body; drop gapped or masked positions | three intron regions | `02_filter_introns.sh` (8 GB / 4 h) |
-| Stage 3 | `ud filter-noncds` | Rename and filter the five remaining regions | five regions | `03_filter_noncds.sh` (8 GB / 4 h) |
+| Stage 3 | `ud filter-noncds` | Rename and filter the eight non-cds regions (there is no stage 2) | `<region>/chrm<chr>/*_filtered.fa` | `03_filter_noncds.sh` (8 GB / 8 h) |
 | Human sequence | `ud human-seq` | Human sequence alone, all nine regions | `human_seq.fa` | `03b_human_seq.sh` (14 GB / 8 h) |
 | Stage 4 | `ud fit` | Fit the substitution models | `sm_output/*_lh.pickle` | `04_fit.sh` (40 GB / 8 h) |
 | Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X | `results/tables/*_ENS.csv`, `*_constraint.csv` | `05_constraint.sh` (30 GB / 4 h, single job) |
@@ -90,7 +94,7 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | Mutability | notebooks 03, 04 | Trinucleotide mutability, rescaling, U_T per region | `mutability_motiflength3.csv`, `UT_perregion_motiflength3.csv`, `length_perregion.csv` | notebook |
 | U_d | notebook 05 | C times U_T, summed over regions | figures and values in the notebook | notebook |
 
-Stages 1 to 4 are run in two versions. The **single-nucleotide** version (`singlent`) treats each base independently
+Stages 1, 3 and 4 are run in two versions. The **single-nucleotide** version (`singlent`) treats each base independently
 and fits cogent3's general non-reversible model (`GN`). The **trinucleotide** version (`trinuc`) uses 64 trinucleotide
 states with a separate CpG-deamination rate (`GT_CpG_ss`); for coding sequence it uses a codon model that also estimates
 omega, the relative rate of amino-acid-changing substitutions (`GNC_CpG_ss`). Both models are defined in
@@ -99,68 +103,67 @@ omega, the relative rate of amino-acid-changing substitutions (`GNC_CpG_ss`). Bo
 There is also an **exploratory side branch** (`ud quality`, documented in `docs/pipeline_qualityaligned.md`). It asks
 whether badly aligned stretches inflate the neutral reference: raw `intergenicAR` fragments are cut into 60-column
 windows, windows with a low sum-of-pairs alignment score are discarded, the trinucleotide model is refitted, and its
-ENS is compared with the stage 4 fit. Its output does not enter U_d.
+ENS is compared with the stage 4 fit. Its output does not enter U_d. In the run of 2026-12-01 the filter kept 99.4%
+of the intergenicAR alignment and lowered its Human-branch ENS by 1.6% on average.
 
 ## 6. Current output
 
-These values are read from `results/tables/` as it stood in the working tree on 2026-11-23, and recombined exactly as
-notebook 05 does. They match the outputs stored in the notebook.
+These values are read from `results/tables/` as written by `ud constraint` and notebooks 02 to 05 on 2026-11-30,
+and recombined exactly as notebook 05 does. `cds` and `intronsAR` were not re-extracted; their fits are from
+2026-10-26 and only their constraint changed, through the new neutral reference.
 Treat them as the pipeline's current output, not as a final estimate: section 7 lists open issues that affect them.
 
 | Region | Constraint C (trinucleotide, mean of 23 chromosomes) | Human sites (Mb) | U_T | U_d contribution | Share of U_d |
 | --- | --- | --- | --- | --- | --- |
-| `cds` | 0.624 | 32.3 | 1.20 | 0.75 | 11.2% |
-| `introns_nonUTR` | 0.201 | 635.8 | 16.70 | 3.35 | 50.3% |
-| `intronsAR` | 0.107 | 596.8 | 16.28 | 1.74 | 26.1% |
-| `introns3UTR` | 0.387 | 6.7 | 0.23 | 0.09 | 1.4% |
-| `introns5UTR` | 0.382 | 6.7 | 0.23 | 0.09 | 1.3% |
-| `proximal5IG` | 0.145 | 45.8 | 1.25 | 0.18 | 2.7% |
-| `proximal3IG` | 0.145 | 45.9 | 1.25 | 0.18 | 2.7% |
-| `distalIG` | 0.053 | 218.2 | 5.42 | 0.29 | 4.3% |
-| **Total** |  | 1588.1 | 42.56 | **6.66** | 100% |
+| `cds` | 0.622 | 32.3 | 1.20 | 0.75 | 10.4% |
+| `utr5` | 0.560 | 3.2 | 0.17 | 0.10 | 1.4% |
+| `utr3` | 0.332 | 25.8 | 0.70 | 0.23 | 3.2% |
+| `introns` | 0.188 | 619.9 | 16.42 | 3.08 | 43.0% |
+| `intronsAR` | 0.097 | 596.8 | 16.39 | 1.59 | 22.2% |
+| `proximal5IG` | 0.337 | 20.4 | 0.68 | 0.23 | 3.2% |
+| `proximal3IG` | 0.193 | 17.1 | 0.47 | 0.09 | 1.3% |
+| `distalIG` | 0.074 | 579.8 | 14.76 | 1.10 | 15.3% |
+| **Total** |  | 1895.3 | 50.79 | **7.17** | 100% |
 
-- U_d = **6.66** new deleterious mutations per diploid genome per generation, out of U_T = 42.6 new mutations in the sampled regions.
-- The eight regions hold 1.588 Gb of Human sequence, 49.6% of a 3.2 Gb haploid genome (the denominator notebook 05 uses). The estimate covers that part only: `intergenicAR` contributes nothing by construction and the rest of the genome is not sampled.
-- The four intronic classes together account for 79% of the total. Coding sequence has the highest constraint (0.62) but only 2.8% of the mutation supply.
-- As an additional check, not something notebook 05 computes: the single-nucleotide constraint combined with the same U_T gives 6.68.
+- U_d = **7.17** new deleterious mutations per diploid genome per generation, out of U_T = 50.8 new mutations in the sampled regions.
+- The eight regions hold 1.895 Gb of Human sequence, 59.2% of a 3.2 Gb haploid genome (the denominator notebook 05 uses). The estimate covers that part only: `intergenicAR` contributes nothing by construction and the rest of the genome is not sampled.
+- `introns`, `intronsAR` and `distalIG` together account for 80.5% of the total. Coding sequence has the highest constraint (0.62) but only 2.4% of the mutation supply.
+- As an additional check, not something notebook 05 computes: the single-nucleotide constraint combined with the same U_T gives 7.11.
 
 ## 7. What to know before relying on the number
 
-Open items already recorded in `docs/todo.md`:
+Open items recorded in `docs/todo.md`:
 
-1. **The "UTR" classes are not UTRs.** Coding sequence and repeats are masked with the same character, so the cut at the
-   first or last masked position falls a few hundred bp from the transcript ends. `introns5UTR` and `introns3UTR` are both
-   about 6.7 Mb genome-wide, whereas real 3' UTRs are several times larger than 5' UTRs.
-2. **Two definitions of "site".** Constraint is estimated on filtered three-species alignment columns; U_T is computed
+1. **Two definitions of "site".** Constraint is estimated on filtered three-species alignment columns; U_T is computed
    from the unfiltered Human sequence. Notebook 05 multiplies one by the other.
-3. **Unweighted averages across chromosomes.** The mutation-rate means give each chromosome equal weight
+2. **Unweighted averages across chromosomes.** The mutation-rate means give each chromosome equal weight
    regardless of its length; notebook 02 averages constraint the same way.
-4. **Intron alignments with no masked position** are handled inconsistently by the three samplers and can be counted twice.
-5. **The quality-filtered neutral reference has not been propagated.** The side branch compares only `intergenicAR`
+3. **The quality-filtered neutral reference has not been propagated.** The side branch compares only `intergenicAR`
    with itself; constraints have not been recomputed against the filtered reference.
-6. The scale labelled "CpG" in both trinucleotide models is bound to omega. Stage 5 does not read it, so current
+4. **Sequence lost in filtering.** Chromosomes 7 and 19 keep the least sequence after stage 3 in every class;
+   fragments holding more than one Human record (duplicated alignment blocks, about 1% of the intron sequence)
+   are dropped; 0.17% of the aligned gene-region positions are missing from the `introns` extraction.
+5. **Chromosome Y** has no filtered alignment in the classes defined by coordinates and is not used downstream.
+6. **Negative constraint.** intronsAR is slightly negative on chr8 (-0.018) and chr16 (-0.0002); notebook 05 clips
+   negative values to zero only for the class totals.
+7. The scale labelled "CpG" in both trinucleotide models is bound to omega. Stage 5 does not read it, so current
    values are unaffected.
 
-Points noted while reading the code. They are readings of the source, not tested behaviour:
+A point noted while reading the code, not tested behaviour: the method attributes every shortfall in substitutions
+to purifying selection. Positive selection, or mutation-rate variation that the trinucleotide model does not capture,
+would bias C.
 
-1. **5' and 3' labels ignore gene strand.** Notebook 01 fixes `strand = 1` and assigns "proximal 3'" to the first 5 kb of
-   each intergenic gap and "proximal 5'" to the last 5 kb, by coordinate order. For genes on the minus strand the labels
-   are reversed relative to the gene. The two classes have nearly identical constraint (0.145 and 0.145), which is
-   consistent with mixed labels but does not prove it.
-2. **Intergenic gaps between 5 and 10 kb.** For these, the notebook's arithmetic makes the two 5 kb proximal windows
-   overlap and gives the distal interval a start beyond its stop. How `eti alignments` treats such rows, and how many
-   gaps are affected, should be checked.
-3. **Negative constraint is clipped to zero** in notebook 05, and the method attributes every shortfall in
-   substitutions to purifying selection. Positive selection, or mutation-rate variation that the trinucleotide
-   model does not capture, would bias C.
+Resolved since the first version of this document: the "UTR" classes that were not UTRs (cut at the first or last
+masked position), the inconsistent handling of intron alignments with no masked position, and notebook 01's 5'/3'
+labels that ignored gene strand and broke for gaps between 5 and 10 kb.
 
 ## 8. Where things are
 
 | Path | Content |
 | --- | --- |
-| `src/estimating_ud/` | The package: `cli.py` (the `ud` command), `stages/` (one module per stage), `models.py`, `apps.py`, `regions.py` (names and paths), `config.py` (data and results locations) |
+| `src/estimating_ud/` | The package: `cli.py` (the `ud` command), `stages/` (one module per stage), `genic_coords.py` and `intergenic_coords.py` (region coordinates), `models.py`, `apps.py`, `regions.py` (names and paths), `config.py` (data and results locations) |
 | `scripts/download/`, `scripts/slurm/`, `scripts/submit.sh` | SLURM array wrappers; submit from the repository root, for example `scripts/submit.sh scripts/slurm/04_fit.sh` |
-| `notebooks/` | 01 to 05 in run order; `exploratory/` for the alignment-quality work |
+| `notebooks/` | 02 to 05 in run order; `exploratory/` for the alignment-quality work |
 | `results/tables/`, `results/figures/` | The only outputs kept in git |
 | `docs/` | `pipeline_downloaddata.md`, `pipeline_filtering.md`, `pipeline_constraint_estimates.md`, `pipeline_qualityaligned.md`, `todo.md` |
 | `tests/` | pytest suite on synthetic data; no real alignments needed |

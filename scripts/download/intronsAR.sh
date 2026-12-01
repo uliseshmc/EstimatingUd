@@ -9,9 +9,7 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --account=masel
 #SBATCH --partition=standard
-# Submit from the repo root with scripts/submit.sh. Needs $DATA_HUMCHIMPORANGOR114/install
-# (eti install) and, for the intergenic regions, $DATA_HUMCHIMPORANGOR114/intergenic_coordinates/
-# written by notebooks/01_location_inter_intragenic.ipynb.
+# Submit from the repo root with scripts/submit.sh. Needs $DATA_HUMCHIMPORANGOR114/install (eti install).
 
 source "$SLURM_SUBMIT_DIR/scripts/download/_env.sh"
 

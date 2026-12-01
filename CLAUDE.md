@@ -23,6 +23,9 @@ filtering or model-fitting logic.
   - `regions.py`: chromosome / submodel / region lists and every on-disk path helper.
   - `genic_coords.py`: where utr5, utr3 and introns lie, from the installed annotation; `ud genic-coords`
     writes the `--ref_coords` tables to `$DATA/genic_coordinates/`.
+  - `intergenic_coords.py`: where the intergenic classes lie (the complement of the protein-coding gene
+    spans, split into proximal 5', proximal 3' and distal); `ud intergenic-coords` writes the tables to
+    `$DATA/intergenic_coordinates/`, replacing what is there.
   - `config.py`: `data_root()` from `DATA_HUMCHIMPORANGOR114`, falling back to `<repo>/.env`
     (gitignored; `.env.example` is the template) so notebooks work however the kernel was started;
     `results_dir()` resolved from the repo (override with `ESTIMATING_UD_RESULTS`), never from the CWD.
@@ -65,6 +68,7 @@ Do not download anything from Ensembl or any other data repository, not even sma
 export DATA_HUMCHIMPORANGOR114=/path/to/HumChimpOranGor_10_114
 ud align-cds      --chrm $chr --submodel singlent   # stage 1: cds only
 ud genic-coords                                     # before the utr5/utr3/introns downloads: $DATA/genic_coordinates/
+ud intergenic-coords                                # before the intergenic downloads: $DATA/intergenic_coordinates/
 ud filter-noncds  --chrm $chr --submodel singlent   # stage 3: every non-cds region, utr5 utr3 introns included (no stage 2)
 ud human-seq      --chrm $chr                       # all 9 regions -> human_seq.fa
 ud fit            --chrm $chr --submodel singlent   # stage 4: fit + pickle, all 9 regions
@@ -91,21 +95,22 @@ Raw `eti` output in `<region>/alldata_chrm<chr>/` can be tarred and deleted once
 
 ### Notebook chain
 
-1. `01_location_inter_intragenic.ipynb` runs *before* the intergenic downloads: it turns
-   `eti dump-genes` output into `$DATA/intergenic_coordinates/chrom<chr>_{intergenic,distal_IG_coordinates,proximal5_IG_coordinates,proximal3_IG_coordinates}.tsv`.
-   It is the one notebook that writes into the data root, by design.
-2. `ud constraint` -> `02_summarystats_constraint.ipynb` (writes `*_constraint_mean_sem.csv`).
-3. `ud human-seq` -> `03_estimating_mutrates.ipynb` (Oman et al. 2022 trinucleotide mutability,
+There is no notebook 01: the intergenic coordinate tables it used to write come from `ud intergenic-coords`.
+
+1. `ud constraint` -> `02_summarystats_constraint.ipynb` (writes `*_constraint_mean_sem.csv`).
+2. `ud human-seq` -> `03_estimating_mutrates.ipynb` (Oman et al. 2022 trinucleotide mutability,
    `mutability_motiflength3.csv`) -> `04_summarystats_mutability.ipynb` (normalises to 1.34e-8 per
    site; `average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv`, `length_perregion.csv`).
-4. `05_Ud_estimation.ipynb` combines the mean rows of both `*_mean_sem.csv` files with the lengths.
+3. `05_Ud_estimation.ipynb` combines the mean rows of both `*_mean_sem.csv` files with the lengths.
 
 Notebooks use the `udenv` kernel, read and write `results/tables` through `config.results_dir`, and
 are committed with outputs (nbstripout runs with `--keep-output`; it strips execution counts only).
 
 ### SLURM
 
-Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. Logs go to
+Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. To limit stage 3, `human-seq` or
+stage 4 to some regions, pass a repeatable `--region` to the command, or put
+`REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03, 03b and 04. Logs go to
 `logs/<jobname>_<jobid>_<task>.{out,err}` (gitignored). The download wrappers print a mask report
 after each `eti alignments`; a chromosome where almost every fragment lacks `?` was downloaded
 without masking and must be redone (not so for utr5/utr3, whose short pieces mostly contain no
@@ -127,7 +132,14 @@ stage 4 is expected; stage 5 skips Y.
   (see `docs/todo.md`). Stage 5 never reads the scales, so leave it unless asked.
 - `utr5`, `utr3` and `introns` are defined by coordinates (`genic_coords.py`), not by where `?` falls.
   Their raw folders must hold `homo_sapiens-<chr>-<start>-<stop>` fragments; stage 3 and `human-seq`
-  refuse the earlier per-gene `introns` download. The notebooks, `results/tables` and
-  `docs/pipeline_summary.md` still carry the old classes (introns5UTR, introns3UTR, introns_nonUTR)
-  until the rerun.
+  refuse the earlier per-gene `introns` download.
+- The four intergenic classes are defined by `intergenic_coords.py`: genic means protein-coding gene
+  spans only, proximal windows are 3 kb and strand-aware (upstream of the gene is proximal 5'). The
+  download wrappers refuse a raw folder that already holds fragments unless submitted with
+  `REPLACE_EXISTING=1`, which makes `eti` delete the folder first.
+- Chromosome Y has no filtered alignment in the coordinate-defined classes (every fragment is
+  rejected), so stage 4 and `ud quality filter-spscore`/`fit-spscore` are submitted with `--array=1-23`.
+- `ud quality masked-databank` never overwrites: the cogent3 apps write through scinexus `apply_to`,
+  which skips every fragment whose output file already exists. To redo it, delete the
+  `nonmasked_alldata_chrm<chr>` folders first.
 - `.gitignore` ignores `*.csv` except under `results/tables/` and the archived `output_data/` folders.

@@ -45,6 +45,12 @@ Each filtered fragment is written to `<region>/nonmasked_alldata_chrm<chr>/` wit
 original file name. Fragments that end up empty go to the data store's `not_completed`
 list instead of a file. The raw `alldata_chrm<chr>` folders are read only.
 
+This step never overwrites. The apps write through scinexus `apply_to`, which skips every
+fragment whose output already exists in the folder, so running it again over existing
+`nonmasked_alldata_chrm<chr>` folders finishes in seconds and changes nothing (seen on
+2026-11-30). After the raw fragments change, delete the three regions' `nonmasked_alldata_chrm*`
+folders first. Fragments whose names are new would otherwise be added next to the old files.
+
 ## Step 2: keep the windows above the sp_score threshold
 
 ```
@@ -128,6 +134,13 @@ step 1-2 filters (`?` columns dropped singly, all-gap columns removed, re-framed
 selected, then gapped trinucleotides dropped) keep different column sets, and the default
 threshold essentially removes indel-dense windows, not mismatch-dense ones.
 
+Result of the run of 2026-12-01 (intergenicAR re-extracted from the coordinates of
+`ud intergenic-coords`), mean +/- SEM over chromosomes 1-22 and X: Human-edge ENS 0.020858 +/-
+0.000301 for every window and 0.020511 +/- 0.000284 after the window filter; per chromosome the
+filtered ENS is 0.9836 +/- 0.0009 of the unfiltered one, and the filtered alignment keeps 99.43%
++/- 0.10% of its length. On chromosome 22, 29.3% of the 107,617 intergenicAR windows and 16.7% of the
+67,489 distalIG windows score below zero.
+
 The exploratory notebooks in `notebooks/exploratory/` support the choice of settings:
 `plotting_alignment_quality.ipynb` plots the per-window `sp_score` distribution of the
 chromosome 22 step 1 files for several window sizes (figures in
@@ -137,18 +150,21 @@ defaults, 60 columns and 0.5, come from that chromosome 22 exploration.
 
 ## SLURM
 
-One `--array=1-24` wrapper per step, submitted from the repo root in order, waiting for each
-array to finish before the next:
+One wrapper per step, submitted from the repo root in order, waiting for each array to finish
+before the next. Chromosome Y keeps no window, so steps 2 and 3 run on tasks 1-23:
 
 ```
 scripts/submit.sh scripts/slurm/q1_masked_databank.sh
-scripts/submit.sh scripts/slurm/q2_filter_spscore.sh
-scripts/submit.sh scripts/slurm/q3_fit_spscore.sh
+scripts/submit.sh scripts/slurm/q2_filter_spscore.sh --array=1-23
+scripts/submit.sh scripts/slurm/q3_fit_spscore.sh --array=1-23
 ```
 
 The wrappers hard-code `--window 60 --threshold 0.5`; edit `q2` and `q3` together when
-changing them. Memory and time requested: 8 GB / 4 h, 4 GB / 4 h and 40 GB / 8 h (the
-2026-10-26 run peaked below 3 GB and 4 min per chromosome for the fit). Logs go to
+changing them. Memory and time requested: 8 GB / 4 h, 4 GB / 4 h and 10 GB / 8 h. In the run of
+2026-11-30 and 2026-12-01 the largest task peaked at 3.2 GB and took 6 min 46 s (step 1),
+1.6 GB and 5 min 23 s (step 2), and 5.2 GB and 6 min 44 s (step 3). Step 3 prints optimiser
+progress and one cogent3 warning per chromosome to the `.err` log (`using slow exponentiator
+because 'eigen failed precision test'`); the fit completes. Logs go to
 `logs/<job name>_<array job>_<task>.out|err`; the `NotCompleted` error described in
 `docs/pipeline_filtering.md` has the same meaning here (no fragment of the chromosome kept
 any window).

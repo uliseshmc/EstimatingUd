@@ -18,7 +18,7 @@ src/estimating_ud/        apps.py, models.py, dinuc_models.py, regions.py, confi
 scripts/slurm/            one array job per stage, calling `ud`
 scripts/download/         one array job per region, calling `eti`
 scripts/submit.sh         creates logs/ then sbatch
-notebooks/                01 ... 05 in run order; exploratory/ for the alignment-quality work
+notebooks/                02 ... 05 in run order; exploratory/ for the alignment-quality work
 results/tables, figures   outputs of stage 5 and of the notebooks
 tests/                    pytest suite on synthetic fixtures (no real data needed)
 docs/                     the pipeline documents, read them before changing a stage
@@ -45,6 +45,7 @@ pytest
 ud --help
 ud align-cds      --chrm 22 --submodel singlent      # stage 1 (cds only)
 ud genic-coords                                      # utr5/utr3/gene-span tables, before their download
+ud intergenic-coords                                 # intergenic/proximal/distal tables, before their download
 ud filter-noncds  --chrm 22 --submodel singlent      # stage 3 (there is no stage 2)
 ud human-seq      --chrm 22                          # Human sequence per region
 ud fit            --chrm 22 --submodel singlent      # stage 4

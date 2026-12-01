@@ -71,6 +71,14 @@ scripts/submit.sh scripts/slurm/03_filter_noncds.sh
 scripts/submit.sh scripts/slurm/03b_human_seq.sh
 ```
 
+`ud filter-noncds`, `ud human-seq` and `ud fit` process every region of their stage unless
+`--region` is given (repeatable). The wrappers 03, 03b and 04 take the same selection from the
+`REGIONS` variable, for example after re-extracting only some regions:
+
+```
+REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+```
+
 Logs are `logs/<job name>_<array job>_<task>.out|err`. When a task fails, read the `.err`.
 `AttributeError: 'NotCompleted' object has no attribute 'write'` means every fragment of a
 region was rejected (alignment of length 0) and can usually be ignored. List the other

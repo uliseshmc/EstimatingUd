@@ -131,21 +131,34 @@ eti alignments -i install -od intronsAR/alldata_chrm$chr --align_name "10_primat
 
 ## Intergenic regions
 
-Intergenic sampling needs explicit coordinates (`--ref_coords`). Export the gene
-metadata first:
+Intergenic sampling needs explicit coordinates (`--ref_coords`). Write them once:
 
 ```
-eti dump-genes -i install --species human -od .
+ud intergenic-coords
 ```
 
-Then run `notebooks/01_location_inter_intragenic.ipynb` in `Udenv`. It reads
-`homo_sapiens-114-gene_metadata.tsv`, takes the shadow of the gene spans and writes, per
-chromosome, into `$DATA_HUMCHIMPORANGOR114/intergenic_coordinates/`:
+This reads the protein-coding genes from `install/` (the same gene set as `ud genic-coords`) and
+writes, per chromosome, into `$DATA_HUMCHIMPORANGOR114/intergenic_coordinates/`, replacing the tables
+already there:
 
-- `chrom<chr>_intergenic.tsv` (all intergenic sequence, for intergenicAR)
+- `chrom<chr>_intergenic.tsv`: all intergenic sequence, for intergenicAR. Intergenic is the whole
+  chromosome minus the merged protein-coding gene spans, so it is the exact complement of
+  `genic_coordinates/chrom<chr>_genes_merged.tsv`. Non-coding genes (lncRNA, pseudogenes, small RNAs)
+  count as intergenic unless they lie inside a protein-coding span.
 - `chrom<chr>_proximal5_IG_coordinates.tsv`, `chrom<chr>_proximal3_IG_coordinates.tsv`,
-  `chrom<chr>_distal_IG_coordinates.tsv`
-- `chrom<chr>-intragenic.tsv` (gene spans, for reference)
+  `chrom<chr>_distal_IG_coordinates.tsv`: the intergenic table split into three classes.
+- `chrom<chr>-intragenic.tsv`: one row per protein-coding gene with its strand, for reference.
+
+The split follows the gene strand: the 3 kb upstream of a protein-coding gene are proximal 5', the
+3 kb downstream are proximal 3', and the rest of a gap is distal (`--proximal-distance` changes the
+3 kb). A gap shorter than twice that distance has no distal part: between divergent genes it is all
+proximal 5', between convergent genes all proximal 3', and between tandem genes the upstream window
+takes up to 3 kb and proximal 3' gets the remainder. A gap at a chromosome end has one window, on the
+gene side. Every intergenic position is in exactly one of the three classes; the command refuses to
+write a table otherwise. Intervals are 0-based and half-open, the convention of `--ref_coords`.
+Repeats are not removed here; they are masked at extraction (below). `--chrm` and `--outdir` restrict
+and redirect the output. The rules and the decisions behind them are in the docstring of
+`src/estimating_ud/intergenic_coords.py`.
 
 Intergenic ancestral repeats (the neutral reference):
 
@@ -161,6 +174,12 @@ eti alignments -i install -od proximal5IG/alldata_chrm${chr} --align_name "10_pr
 eti alignments -i install -od proximal3IG/alldata_chrm${chr} --align_name "10_primates.epo" --ref human --mask allAR_1column.txt --ref_coords intergenic_coordinates/chrom${chr}_proximal3_IG_coordinates.tsv
 eti alignments -i install -od distalIG/alldata_chrm${chr}    --align_name "10_primates.epo" --ref human --mask allAR_1column.txt --ref_coords intergenic_coordinates/chrom${chr}_distal_IG_coordinates.tsv
 ```
+
+The four wrappers are `scripts/download/intergenicAR.sh`, `proximal5IG.sh`, `proximal3IG.sh` and
+`distalIG.sh`. Like the UTR and intron wrappers, they refuse to write into a folder that already holds
+fragments; submitting with `REPLACE_EXISTING=1` makes `eti` delete the folder first. After new
+coordinate tables are written, all four classes have to be extracted again for the alignments to
+match them.
 
 `--align_name` is matched as a glob against the installed alignment names; quote it or use
 the exact name as above.
