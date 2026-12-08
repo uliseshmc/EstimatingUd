@@ -94,7 +94,17 @@ chromosome, into `$DATA_HUMCHIMPORANGOR114/genic_coordinates/`:
 Where genes overlap, a position is coding first, then UTR, then intron, so no position is counted
 twice. Positions that are 5' UTR of one gene and 3' UTR of another are in neither UTR table.
 
-The UTRs are extracted with all repeats masked (`allAR_1column.txt`):
+The UTRs are extracted with all repeats masked. `allAR_1column.txt` lists the twelve repeat types of
+the install: Type I Transposons/LINE, Type I Transposons/SINE, Type II Transposons, LTRs, Centromere,
+Dust, Low complexity regions, RNA repeats, Satellite repeats, Simple repeats, Tandem repeats and
+Unknown.
+
+`Dust` is in every list used with `--mask` (`allAR_1column.txt`, `cds_allAR_1column.txt` and
+`exons_allAR_1column.txt`), so it is masked in utr5, utr3, introns and the proximal 5', proximal 3'
+and distal intergenic regions. It is not in `focalAR_1column.txt`, so it is not one of the repeats
+that intronsAR and intergenicAR keep; a `Dust` stretch inside a focal repeat stays there as part of
+that repeat. The coding sequences are extracted without any repeat list.
+
 
 ```
 eti alignments -i install -od utr5/alldata_chrm$chr --align_name "10_primates.epo" --ref human --mask allAR_1column.txt --ref_coords genic_coordinates/chrom${chr}_utr5.tsv
@@ -167,7 +177,7 @@ eti alignments -i install -od intergenicAR/alldata_chrm${chr} --align_name "10_p
 ```
 
 Proximal 5', proximal 3' and distal intergenic regions mask all repeats with
-`allAR_1column.txt` (same entries as `cds_allAR_1column.txt` without `cds` and `dust`):
+`allAR_1column.txt` (the entries of `cds_allAR_1column.txt` without `cds`; `Dust` is in both):
 
 ```
 eti alignments -i install -od proximal5IG/alldata_chrm${chr} --align_name "10_primates.epo" --ref human --mask allAR_1column.txt --ref_coords intergenic_coordinates/chrom${chr}_proximal5_IG_coordinates.tsv

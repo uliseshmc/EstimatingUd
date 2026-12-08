@@ -7,7 +7,7 @@ from estimating_ud.cli import main
 from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
-    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["filter-noncds"], ["human-seq"], ["fit"], ["constraint"],
+    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["fit"], ["constraint"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
 ]

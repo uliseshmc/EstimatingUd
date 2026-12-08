@@ -7,6 +7,7 @@ The data layout is unchanged from the script generation of the pipeline:
     <data_root>/<region>/chrm<chr>/<label>_alnstat.txt "alignment length: N"
     <data_root>/<region>/chrm<chr>/human_seq.fa        concatenated Human sequence
     <data_root>/<region>/chrm<chr>/sm_output/<fit>_lh.pickle
+    <data_root>/human_triplets/chrm<chr>.csv           trinucleotide counts per region, from the genome
 
 ``utr5``, ``utr3`` and ``introns`` are located by coordinates (``ud genic-coords``, see
 :mod:`estimating_ud.genic_coords`) and extracted with ``eti alignments --ref_coords``, so their raw
@@ -103,6 +104,11 @@ def alnstat_path(data_root: Path, region: str, chrm: str, submodel: str) -> Path
 
 def human_seq_fasta(data_root: Path, region: str, chrm: str) -> Path:
     return region_dir(data_root, region, chrm) / "human_seq.fa"
+
+
+def human_triplets_csv(data_root: Path, chrm: str) -> Path:
+    """Trinucleotide counts of every region of one chromosome, counted on the Human genome (``ud human-triplets``)."""
+    return Path(data_root) / "human_triplets" / f"chrm{chrm}.csv"
 
 
 def fit_pickle(data_root: Path, region: str, chrm: str, submodel: str) -> Path:

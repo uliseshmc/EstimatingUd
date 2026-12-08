@@ -182,6 +182,16 @@ def human_seq(chrm, regions, data_root):
         click.echo(path)
 
 
+@main.command("human-triplets")
+@chrm_option
+@data_root_option
+def human_triplets(chrm, data_root):
+    """Count the trinucleotides of every region on the Human genome (writes human_triplets/chrm<chr>.csv)."""
+    from estimating_ud.stages import human_triplets as stage
+
+    click.echo(stage.run(chrm, data_root))
+
+
 @main.command("fit")
 @chrm_option
 @submodel_option

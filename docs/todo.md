@@ -103,10 +103,68 @@ Seen 2026-11-30 in `results/tables/trinuc_constraint.csv`: intronsAR on chr8 (-0
 (-0.0002). Notebook 05 clips negative constraint to zero only for the class totals, not per
 chromosome, so the class mean includes these values. Decide whether that is intended.
 
-### Visible Human positions in intergenicAR not explained by the repeat annotation
-In the chr22 trial extraction of 2026-11-24, 23,681 visible (unmasked) Human positions of
-intergenicAR (0.31%) were not explained by the repeat annotation. Accepted as it is on 2026-11-24;
-not investigated further.
+### intronsAR counts the positions of overlapping genes more than once
+Measured 2026-12-07 on the raw fragments. `scripts/download/intronsAR.sh` runs `eti alignments
+--coord_names <chr>`, which extracts every protein-coding gene span on its own, without merging
+overlapping genes (one file per gene, `ENSG....fa`). A position that lies in two genes is therefore
+written into two files. Placing every unmasked (not `?`) Human base of the raw files on the genome by
+its record name (`homo_sapiens:<chr>:<start>-<stop>:<strand>`):
+
+| Chromosome | Unmasked Human bases in the files | Distinct positions | Positions in more than one file | Extra |
+| --- | --- | --- | --- | --- |
+| 21 | 6,351,461 | 5,769,544 | 556,446 | 581,917 (10.1%) |
+| 22 | 9,192,814 | 8,521,631 | 645,363 | 671,183 (7.9%) |
+
+The counts are over every Human record of every file. `ud human-seq` and stage 3 drop files with more
+than one Human record (entry above), so the share in `human_seq.fa` and in the filtered alignment may
+be somewhat lower; not measured. Other chromosomes not measured.
+
+Consequences: the intronsAR length in `length_perregion.csv` and its U_T are inflated by up to about
+8-10%, and the intronsAR constraint gives extra weight to the positions of overlapping genes. The
+classes defined by coordinate tables do not have this problem: `genic_coords.build_partition` merges
+the genes before writing the tables, so `introns`, `utr5`, `utr3` and the intergenic classes hold each
+position once. For comparison, cds (one `eti homologs` file per gene) counts 6,692 bases twice
+(0.02%; 32,311,773 bases summed over the 18,345 genes with a file, 32,305,081 distinct).
+
+The genome-based U_T of `docs/human_seqtodo_plan.md` counts each position once, so it removes this
+from U_T but not from the constraint. Decide whether to re-extract intronsAR from a merged coordinate
+table (for example the focal repeats inside `genic_coordinates/chrom<chr>_genes_merged.tsv`).
+
+### `--mask_shadow` leaves a record with no focal repeat entirely unmasked
+Found 2026-12-07 with `scripts/check_blocks_against_fragments.py` (chunk 2 of
+`docs/human_seqtodo_plan.md`). intronsAR and intergenicAR are extracted with `eti alignments
+--mask_shadow focalAR_1column.txt`, which should mask everything except the focal repeats. A record
+that contains no focal repeat should therefore come out entirely masked. It comes out entirely
+unmasked: `cogent3` `Sequence.with_masked_annotations` returns the sequence unchanged when it finds
+no feature (`if not annotations: return self`), also with `shadow=True`. All 199 Human records without
+a focal repeat on chromosomes 21 and 22 are unmasked from end to end.
+
+Unmasked Human bases that are not in a focal repeat, all of them in such records:
+
+| | intronsAR chr 21 | intronsAR chr 22 | intergenicAR chr 21 | intergenicAR chr 22 |
+| --- | --- | --- | --- | --- |
+| Human records without a focal repeat | 77 | 67 | 9 | 46 |
+| Their bases, all fragments | 87,101 | 166,066 | 4,538 | 23,861 |
+| Their bases, fragments with one Human record | 85,308 | 148,438 | 4,538 | 23,678 |
+| Share of `human_seq.fa` | 1.38% | 1.63% | 0.05% | 0.34% |
+
+In intergenicAR, the neutral reference, this sequence is mostly proximal intergenic. In intronsAR it
+is coding, UTR and intron sequence (30,639 coding bases on chromosome 21, all fragments).
+
+An earlier entry here recorded 23,681 visible Human positions (0.31%) that the repeat annotation did
+not explain in the chr22 trial extraction of 2026-11-24, accepted and not investigated. The 23,678
+found now on the same chromosome are very probably the same positions; the trial extraction itself
+was not re-examined.
+
+Not measured: the other chromosomes, how much of this sequence passes the stage 3 filter into the
+fitted alignments, and the Chimpanzee and Orangutan records, which are masked from their own
+annotation and must behave the same way.
+
+The genome-based U_T of the plan is not affected: its intronsAR and intergenicAR blocks hold focal
+repeats only (decision of 2026-12-07 to keep them so). The constraint is affected. Decide whether to
+remove these records before filtering. A record cannot be recognised by the absence of `?` alone,
+because a record that lies entirely inside a focal repeat has none either; the focal repeat positions
+of `triplet_coords.load_repeats` tell the two apart.
 
 ### Figure legends cover bars
 In notebook 02's constraint bar chart the legend covers the top of the 5' UTR bar; in notebook 05's
