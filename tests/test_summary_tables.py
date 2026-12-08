@@ -267,9 +267,9 @@ def test_uobs_tables(tables):
     row = summary.iloc[0]
     assert np.isclose(row["Uobs"], perchromosome["Uobs"].sum())
     all_regions = pd.read_csv(mutability.table_paths(tables)["mutability"])
-    assert row["counted_sites"] == all_regions["numb_sites"].sum()
-    assert row["total_numb_sites"] == perregion["total_numb_sites"].sum() < row["counted_sites"]
-    assert np.isclose(row["fraction_of_counted_sites"], row["total_numb_sites"] / row["counted_sites"])
+    assert row["sites_constraint_estimate"] == all_regions["numb_sites"].sum()
+    assert row["total_numb_sites"] == perregion["total_numb_sites"].sum() < row["sites_constraint_estimate"]
+    assert np.isclose(row["fraction_of_sites_constraint_estimate"], row["total_numb_sites"] / row["sites_constraint_estimate"])
     assert np.isclose(row["fraction_of_haploid_genome"], row["total_numb_sites"] / 3.2e9)
     assert np.isclose(row["UT"], perchromosome["UT"].sum()) and np.isclose(row["UT"], perregion["UT"].sum())
     genic = perregion[perregion["Region"].isin(["intronsAR", "introns", "utr3", "utr5"])]

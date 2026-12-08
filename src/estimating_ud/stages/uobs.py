@@ -42,8 +42,8 @@ PERCHROMOSOME_COLUMNS = ["Region", "Chromosome", "Constraint", "Constraint_used"
 SUMMARY_COLUMNS = [
     "Uobs",  # the estimate: sum of U_obs over all regions and chromosomes
     "total_numb_sites",  # length of the eight regions
-    "counted_sites",  # every counted position: all ten regions of ud human-triplets
-    "fraction_of_counted_sites",  # total_numb_sites / counted_sites
+    "sites_constraint_estimate",  # every counted position: all ten regions of ud human-triplets
+    "fraction_of_sites_constraint_estimate",  # total_numb_sites / sites_constraint_estimate
     "fraction_of_haploid_genome",  # total_numb_sites / HAPLOID_GENOME
     "mean_mutation_rate",  # of the eight regions, weighted by length
     "UT",  # U_T of the eight regions: sum over all regions and chromosomes
@@ -118,12 +118,12 @@ def per_region(
 
 
 def summary(
-    uobs_perchromosome: pd.DataFrame, uobs_perregion: pd.DataFrame, ut_perchromosome: pd.DataFrame, counted_sites: int
+    uobs_perchromosome: pd.DataFrame, uobs_perregion: pd.DataFrame, ut_perchromosome: pd.DataFrame, sites_constraint_estimate: int
 ) -> pd.DataFrame:
     """One row with the totals (:data:`SUMMARY_COLUMNS`).
 
-    ``Uobs`` is the sum over regions and chromosomes. ``counted_sites`` is the number of positions
-    of all ten regions of ``ud human-triplets``, the denominator of ``fraction_of_counted_sites``.
+    ``Uobs`` is the sum over regions and chromosomes. ``sites_constraint_estimate`` is the number of positions
+    of all ten regions of ``ud human-triplets``, the denominator of ``fraction_of_sites_constraint_estimate``.
     """
     uobs = uobs_perchromosome["Uobs"].sum()
     if not np.isclose(uobs, uobs_perregion["Udregion"].sum()):
@@ -134,8 +134,8 @@ def summary(
     row = {
         "Uobs": uobs,
         "total_numb_sites": total_numb_sites,
-        "counted_sites": counted_sites,
-        "fraction_of_counted_sites": total_numb_sites / counted_sites,
+        "sites_constraint_estimate": sites_constraint_estimate,
+        "fraction_of_sites_constraint_estimate": total_numb_sites / sites_constraint_estimate,
         "fraction_of_haploid_genome": total_numb_sites / HAPLOID_GENOME,
         "mean_mutation_rate": sum(ut_perchromosome["mean_mutation_rate"] * ut_perchromosome["numb_sites"])
         / sum(ut_perchromosome["numb_sites"]),
@@ -166,11 +166,11 @@ def run(
     numb_sites = pd.read_csv(inputs["length_perregion"], index_col=0)
     ut = pd.read_csv(inputs["ut_perregion"], index_col=0)
     mut_rates = constraint_stage.load_mean_sem(inputs["mutrate_mean_sem"])["mean"].rename("Mut_rates").reset_index()
-    counted_sites = pd.read_csv(inputs["mutability"])["numb_sites"].sum()
+    sites_constraint_estimate = pd.read_csv(inputs["mutability"])["numb_sites"].sum()
 
     uobs_perchromosome = per_chromosome(constraint, ut_perchromosome, chromosomes)
     uobs_perregion = per_region(uobs_perchromosome, numb_sites, ut, mut_rates)
-    totals = summary(uobs_perchromosome, uobs_perregion, ut_perchromosome, counted_sites)
+    totals = summary(uobs_perchromosome, uobs_perregion, ut_perchromosome, sites_constraint_estimate)
 
     paths = table_paths(tables_dir)
     uobs_perchromosome.to_csv(paths["perchromosome"], index=False)

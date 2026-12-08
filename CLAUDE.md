@@ -103,8 +103,9 @@ The mutation rates no longer read it: `ud mutability` reads the counts of `ud hu
 | uobs | `results/tables/Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` (one row: U_obs and the other totals) |
 | quality | `nonmasked_alldata_chrm<chr>/`, `singlent_nomasked.fa`, `quality_aligned_chrm<chr>/trinucleotide_filtered_window<W>_qualitythreshold<T>.fa`, `sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle`; `ens-spscore` writes `results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv` |
 
-Raw `eti` output in `<region>/alldata_chrm<chr>/` can be tarred and deleted once stages 1-3 and
-`human-seq` have run.
+Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3 and
+`human-seq`: U_T on the sites in the trinucleotide model (`docs/human_seqtodo_plan.md`, chunk 6) reads
+the fragments again to find the blocks of the filtered alignments.
 
 ### Tables, then notebooks
 
