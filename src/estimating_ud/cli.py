@@ -255,7 +255,10 @@ def fit(chrm, submodel, regions, data_root):
 )
 @results_option
 def constraint(data_root, submodels, chromosomes, neutral, window, threshold, results):
-    """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/*.csv)."""
+    """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/*.csv).
+
+    The mean/SEM table averages chromosomes 1-22 with a negative constraint counted as 0, as ud uobs does.
+    """
     if neutral == "main" and (window is not None or threshold is not None):
         raise click.UsageError("--window and --threshold select the fit of --neutral quality; they mean nothing with --neutral main")
     if neutral == "quality" and "singlent" in submodels:

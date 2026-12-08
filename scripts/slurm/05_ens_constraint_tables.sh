@@ -8,7 +8,8 @@
 #SBATCH --time=4:00:00
 #SBATCH --account=masel
 #SBATCH --partition=standard
-# Stage 5: the ENS, constraint and mean/SEM tables of every region, chromosomes 1-22 + X.
+# Stage 5: the ENS and constraint tables of every region, chromosomes 1-22 + X, and the mean/SEM
+# table of the constraint (chromosomes 1-22, a negative constraint counted as 0).
 # Submit from the repo root with scripts/submit.sh. Not an array job: one run loads every fit.
 #
 #     scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh

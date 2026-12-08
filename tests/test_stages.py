@@ -163,7 +163,8 @@ def test_constraint_quality_neutral(data_root, quality_fit, trinuc_noncds_fits, 
     lines = paths[0].read_text().splitlines()
     assert lines[1].endswith(f",{length}")  # the neutral length is written as an integer
     assert "e+" in lines[2].rsplit(",", 1)[1]  # every other length as the alnstat text
-    assert paths[2].read_text().splitlines()[:2] == [",Region,0", f"mean,distalIG,{float(cons.loc[0, 'Constraint'])!r}"]
+    # the mean/SEM table counts a negative constraint as 0
+    assert paths[2].read_text().splitlines()[:2] == [",Region,0", f"mean,distalIG,{max(float(cons.loc[0, 'Constraint']), 0.0)!r}"]
     with pytest.raises(ValueError, match="trinuc model only"):
         constraint.run(data_root, tmp_path, submodels=("singlent", "trinuc"), chromosomes=("22",), neutral="quality")
 
@@ -174,5 +175,19 @@ def test_constraint_run_writes_mean_sem_for_the_main_neutral(data_root, trinuc_n
     assert [p.name for p in paths] == ["trinuc_ENS.csv", "trinuc_constraint.csv", "trinuc_constraint_mean_sem.csv"]
     cons = pd.read_csv(paths[1])
     stats = constraint.load_mean_sem(paths[2])
-    assert stats.loc["distalIG", "mean"] == cons["Constraint"].item()
+    assert stats.loc["distalIG", "mean"] == max(cons["Constraint"].item(), 0)  # a negative constraint counts as 0
     assert pd.isna(stats.loc["distalIG", "sem"])  # one chromosome: no SEM
+
+
+def test_constraint_run_without_an_autosome_writes_no_mean_sem(data_root, trinuc_noncds_fits, tmp_path, monkeypatch):
+    # the mean/SEM table averages chromosomes 1-22: a run of X alone has nothing to average
+    compute = constraint.compute
+
+    def as_x(*args, **kwargs):
+        ens, cons = compute(data_root, "trinuc", chromosomes=("22",), regions=("distalIG",))
+        return ens.assign(Chromosome="X"), cons.assign(Chromosome="X")
+
+    monkeypatch.setattr(constraint, "compute", as_x)
+    paths = constraint.run(data_root, tmp_path, submodels=("trinuc",), chromosomes=("X",))
+    assert [p.name for p in paths] == ["trinuc_ENS.csv", "trinuc_constraint.csv"]
+    assert not (tmp_path / "trinuc_constraint_mean_sem.csv").exists()

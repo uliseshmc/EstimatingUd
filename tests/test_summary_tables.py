@@ -98,6 +98,29 @@ def test_mean_sem_layout_and_reader(tmp_path):
     assert read.loc["cds", "mean"] == stats["mean", "cds"] and read.loc["utr5", "sem"] == stats["sem", "utr5"]
 
 
+def test_constraint_summaries_use_chromosomes_1_to_22_and_no_negative_value():
+    table = pd.DataFrame(
+        {
+            "Region": ["cds", "cds", "cds", "intronsAR", "intronsAR", "intronsAR"],
+            "Chromosome": ["1", "2", "X", "1", "2", "X"],
+            "Constraint": [0.6, 0.7, 0.2, -0.02, 0.1, 0.3],
+        }
+    )
+    used = constraint.used_constraint(table)
+    assert list(used["Chromosome"]) == ["1", "2", "1", "2"]  # X is left out
+    assert list(used["Constraint"]) == [0.6, 0.7, -0.02, 0.1]  # kept as computed
+    assert list(used["Constraint_used"]) == [0.6, 0.7, 0.0, 0.1]
+    assert "Constraint_used" not in table  # the table given is not changed
+
+    stats = constraint.constraint_mean_sem(table)
+    assert np.isclose(stats["mean", "cds"], 0.65) and np.isclose(stats["mean", "intronsAR"], 0.05)
+    assert np.isclose(stats["sem", "intronsAR"], 0.05)
+    # a table read without a text Chromosome column (no X in it) gives the same
+    numeric = table[table["Chromosome"] != "X"].astype({"Chromosome": int})
+    assert constraint.constraint_mean_sem(numeric).equals(stats)
+    assert constraint.constraint_mean_sem(table[table["Chromosome"] == "X"]).empty
+
+
 def test_neutral_table_names(tmp_path):
     main_paths = constraint.table_paths(tmp_path, "trinuc")
     assert [p.name for p in main_paths.values()] == ["trinuc_ENS.csv", "trinuc_constraint.csv", "trinuc_constraint_mean_sem.csv"]
@@ -233,6 +256,9 @@ def test_uobs_tables(tables):
     grouped = perchromosome.groupby("Region")
     assert np.allclose(perregion["Udregion"], grouped["Uobs"].sum())
     assert np.allclose(perregion["Constraint"], grouped["Constraint_used"].mean())
+    # the mean constraint is the one in the mean/SEM table of ud constraint: X left out, the negative value at 0
+    stats = constraint.constraint_mean_sem(constraint_table)
+    assert list(perregion["Constraint"]) == list(stats["mean"][perregion["Region"]])
     assert np.isclose(perregion["Udregion_fraction"].sum(), 1)
     # Udregion is the sum of the products per chromosome, not the product of the mean constraint and the summed U_T
     assert not np.allclose(perregion["Udregion"], perregion["Constraint"] * perregion["UT"])

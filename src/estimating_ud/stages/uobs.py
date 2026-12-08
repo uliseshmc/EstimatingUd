@@ -5,7 +5,8 @@ against the quality-aligned intergenicAR (``ud constraint --neutral quality``) a
 ``ud mutability`` (U_T across the whole genome). Chromosomes 1-22; X is left out.
 
 - U_obs of a region on a chromosome = constraint of that region on that chromosome x U_T of that
-  region on that chromosome. A negative constraint is set to 0, so U_obs is 0 there.
+  region on that chromosome. A negative constraint is set to 0, so U_obs is 0 there
+  (``constraint.used_constraint``, the rule the mean/SEM table of ``ud constraint`` follows too).
 - The U_obs estimate is the sum over all regions and chromosomes.
 - In the table per region, ``Constraint`` and ``Mut_rates`` are plain means over chromosomes;
   ``total_numb_sites``, ``UT`` and ``Udregion`` are sums over chromosomes, and the three
@@ -66,10 +67,11 @@ def per_chromosome(
     """U_obs of every region and chromosome.
 
     ``constraint`` holds ``Region, Chromosome, Constraint`` and ``ut`` holds ``Region, Chromosome, UT``,
-    both with ``Chromosome`` as text. Chromosomes of ``constraint`` outside ``chromosomes`` are dropped.
+    both with ``Chromosome`` as text. Chromosomes of ``constraint`` outside ``chromosomes`` are dropped
+    and a negative constraint is used as 0 (``constraint.used_constraint``).
     Every region and chromosome must be in both tables.
     """
-    constraint = constraint[constraint["Chromosome"].isin(list(chromosomes))]
+    constraint = constraint_stage.used_constraint(constraint, chromosomes)
     table = constraint.merge(ut[["Region", "Chromosome", "UT"]], on=["Region", "Chromosome"], validate="one_to_one")
     expected = len(regions) * len(chromosomes)
     if not (len(table) == len(constraint) == len(ut) == expected):
@@ -78,7 +80,6 @@ def per_chromosome(
             f"the constraint table has {len(constraint)}, the U_T table {len(ut)}, and {len(table)} are in both"
         )
         raise ValueError(msg)
-    table["Constraint_used"] = table["Constraint"].clip(lower=0)
     table["Uobs"] = table["Constraint_used"] * table["UT"]
     return table[PERCHROMOSOME_COLUMNS]
 

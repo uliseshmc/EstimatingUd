@@ -17,6 +17,10 @@ The neutral ``intergenicAR`` matrix is one of two fits (``neutral``):
 
 The ``IGAR`` rows of the ``quality`` ENS table hold the same ENS as the table of
 ``ud quality ens-spscore`` (``trinuc_ENS_spscore_*.csv``), which lists the neutral fit alone.
+
+The ENS and constraint tables hold every chromosome of the run (1-22 and X by default) with the
+constraint as computed. The mean/SEM table, and U_obs (``ud uobs``), use the constraint of
+:func:`used_constraint`: chromosomes 1-22 only, a negative constraint counted as 0.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import pandas as pd
 from cogent3.maths.matrix_exponential_integration import expected_number_subs
 
 from estimating_ud.regions import (
+    AUTOSOMES,
     CHROMOSOMES_NO_Y,
     CONSTRAINT_REGIONS,
     NEUTRAL_REGION,
@@ -194,6 +199,18 @@ def compute(
     return ens, constraint
 
 
+def used_constraint(table: pd.DataFrame, chromosomes=tuple(AUTOSOMES)) -> pd.DataFrame:
+    """The constraint as every summary uses it: the rows of ``chromosomes`` (1-22), a negative value counted as 0.
+
+    ``table`` is a constraint table (``Region, Chromosome, Constraint``). Rows of other chromosomes
+    (X) are dropped and the column ``Constraint_used`` is added; ``Constraint`` is left as computed.
+    The mean/SEM tables of this stage and U_obs both go through here, so they use the same values.
+    """
+    table = table[table["Chromosome"].astype(str).isin(list(chromosomes))].copy()
+    table["Constraint_used"] = table["Constraint"].clip(lower=0)
+    return table
+
+
 def mean_sem(table: pd.DataFrame, column: str = "Constraint") -> pd.Series:
     """Mean and SEM of ``column`` over chromosomes, per region: a plain mean, not weighted by length.
 
@@ -201,6 +218,11 @@ def mean_sem(table: pd.DataFrame, column: str = "Constraint") -> pd.Series:
     are its writer and reader.
     """
     return table.groupby(["Region"])[column].agg(["mean", "sem"]).unstack()
+
+
+def constraint_mean_sem(table: pd.DataFrame, chromosomes=tuple(AUTOSOMES)) -> pd.Series:
+    """:func:`mean_sem` of the constraint of :func:`used_constraint`: chromosomes 1-22, negative values at 0."""
+    return mean_sem(used_constraint(table, chromosomes), "Constraint_used")
 
 
 def write_mean_sem(stats: pd.Series, path: Path) -> None:
@@ -226,7 +248,8 @@ def run(
     """Write the ENS, constraint and mean/SEM tables of every submodel; return their paths.
 
     ``submodels`` defaults to both for the ``main`` neutral reference and to the trinucleotide
-    model for ``quality``, which has no other.
+    model for ``quality``, which has no other. The mean/SEM table is that of
+    :func:`constraint_mean_sem`; it is not written when the run holds none of chromosomes 1-22.
     """
     if not submodels:
         submodels = tuple(SUBMODELS) if neutral == "main" else (QUALITY_SUBMODEL,)
@@ -240,6 +263,10 @@ def run(
         paths = table_paths(tables_dir, submodel, neutral, window, threshold)
         ens.to_csv(paths["ens"], index=False)
         constraint.to_csv(paths["constraint"], index=False)
-        write_mean_sem(mean_sem(constraint), paths["mean_sem"])
+        stats = constraint_mean_sem(constraint)
+        if stats.empty:  # X alone: there is nothing to average
+            del paths["mean_sem"]
+        else:
+            write_mean_sem(stats, paths["mean_sem"])
         written.extend(paths.values())
     return written
