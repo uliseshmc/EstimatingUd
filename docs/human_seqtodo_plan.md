@@ -1,9 +1,10 @@
 # Plan: count Human trinucleotides per block of each genomic region
 
 Drafted on 2026-12-07 with an AI assistant and redone the same day around blocks (see "The idea").
-Chunks 1, 2 and 3 are done (2026-12-07). Chunk 4 is written and its array job is submitted; its
-results are not checked yet (see the state note in chunk 4). Chunks 5 and 6 are not started. Tick
-the boxes as the chunks are done, and record each decision in the section below when it is taken.
+Chunks 1, 2 and 3 are done (2026-12-07) and chunk 4 on 2026-12-08. Chunk 5 was revised and done
+on 2026-12-08, after a review of the whole plan by a second AI agent. Chunk 6 is next.
+Tick the boxes as the chunks are done, and record each decision in the section below when it is
+taken.
 
 ## Why
 
@@ -105,7 +106,15 @@ Record the choice and the date under each one.
    - A (recommended): average over every counted position of chromosomes 1-22 and X, including
      `intergenicAR` and `other`.
    - B: keep averaging over the eight regions.
-   - Decision: **not taken.** The user will decide. Do not implement chunk 5 until it is recorded here.
+   - Decision: **A without chromosome X, taken 2026-12-08.** The 1.34e-8 average is taken over every
+     counted position of chromosomes 1-22: all ten regions, `intergenicAR` and `other` included.
+     The positions of chromosome X do not enter the average.
+     **Chromosome X is also left out of U_T across the whole genome (user, 2026-12-08):** this
+     method reads the tables of chromosomes 1-22 only, so its mutation rates, region lengths, U_T
+     and the U_d built on them hold no X position. `chrmX.csv` stays on disk and is not read. The
+     constraint that U_T is multiplied by is also read for chromosomes 1-22 only (chunk 5), so the
+     U_obs built on it holds no X at all. The estimates of the earlier method still include X:
+     the open item in `docs/todo.md` ("Remove chromosome X from the estimates").
 4. **Strand.** The Oman model is not strand-symmetric (the rates of ACG and CGT differ by about 1%).
    Today cds is counted on the coding strand and every other region on a mix of both strands.
    Blocks chunk 3.
@@ -254,8 +263,8 @@ coding sequence, UTR and intron sequence (on chromosome 21, 30,639 coding bases 
 The blocks do not have this problem. It affects the constraint data and is not fixed here; it is
 written up in `docs/todo.md` ("`--mask_shadow` leaves a record with no focal repeat entirely unmasked").
 
-**Decision, taken 2026-12-07:** the genome method keeps counting `intronsAR` and `intergenicAR` on the
-blocks as defined in chunk 1 (focal repeats only). The extra sequence in the extracted fragments is
+**Decision, taken 2026-12-07:** U_T across the whole genome keeps counting `intronsAR` and
+`intergenicAR` on the blocks as defined in chunk 1 (focal repeats only). The extra sequence in the extracted fragments is
 not added to the blocks.
 
 `intronsAR` was also extracted per gene, so positions in overlapping genes appear twice: 580,841
@@ -336,17 +345,17 @@ Done when: the tests pass.
       Chromosome, n_blocks, length, n_triplets` and the 64 trinucleotides.
 - [x] New wrapper `scripts/slurm/03c_human_triplets.sh`, `--array=1-23` (Y is not used downstream).
       `03b_human_seq.sh` stays for the second method (chunk 6).
-- [ ] Run chromosome 22 by hand, then submit the array.
+- [x] Run chromosome 22 by hand, then submit the array.
 
 Done when: all 23 chromosomes have a table, the logs are clean, and for every chromosome the lengths
 of all regions add up to the chromosome length minus its `N` bases.
 
-**State on 2026-12-07: code done, array submitted, results not yet checked.**
+**Done 2026-12-08.** Code and array job on 2026-12-07, results checked the next day.
 
 - `triplet_counts.count_chromosome`, `stages/human_triplets.py`, `ud human-triplets`,
   `regions.human_triplets_csv`, `scripts/slurm/03c_human_triplets.sh` and
   `tests/triplet_coords/test_human_triplets.py` are written; the tests of the folder and
-  `tests/test_cli.py` pass. The whole suite was not rerun after `cli.py` and `regions.py` changed.
+  `tests/test_cli.py` pass. The whole suite was rerun on 2026-12-08 (below).
 - No faster path was needed: counting all blocks of chromosome 22 takes 2.6 seconds.
 - `n_blocks` counts the blocks after they are cut at `N`. The stage refuses to write a table unless
   the region lengths add up to the number of A, C, G and T of the chromosome.
@@ -357,45 +366,206 @@ of all regions add up to the chromosome length minus its `N` bases.
   the wrapper; its logs are `logs/human_triplets_byhand_*`.
 - Array submitted with the user's approval: **job 24991939**, tasks 1-23, 1 task and 10 GB each.
 
-Still to do, then tick the last box:
+Checked 2026-12-08:
 
-- [ ] `sacct -j 24991939` shows 23 COMPLETED tasks, and `logs/human_triplets_24991939_*.err` are empty.
-- [ ] `$DATA/human_triplets/` holds `chrm1.csv` ... `chrm22.csv` and `chrmX.csv`, each with 10 region
-      rows; for each, the sum of `length` equals the chromosome length minus its `N`
-      (`python -m estimating_ud.triplet_coords` prints both numbers per chromosome).
-- [ ] Run the whole test suite once (`pytest`, about five minutes).
+- [x] `sacct -j 24991939` shows 23 COMPLETED tasks with exit code 0, and the 23
+      `logs/human_triplets_24991939_*.err` are empty. The largest task used 2.8 GB and took 38 seconds.
+- [x] `$DATA/human_triplets/` holds `chrm1.csv` ... `chrm22.csv` and `chrmX.csv`. Each has the 10
+      regions in order and 69 columns, its 64 counts add up to `n_triplets`, and its `length` column
+      adds up to the chromosome length minus its `N`. Over the 23 chromosomes: 2,911,224,070 bases,
+      the genome without `N` of chunk 1, and 2,890,589,355 trinucleotides.
+- [x] The whole test suite passes (156 tests).
+
+The array rewrote the tables of chromosomes 2, 3, 4 and 22 that the runs by hand had written. The
+logs of those runs, `logs/human_triplets_byhand_*`, are still in `logs/` (not tracked by git).
 
 ### Chunk 5: notebooks and tables
 
-> **Do not implement this chunk yet (note of 2026-12-07).** Two decisions are still open and the user
-> will take them: decision 3 (what the 1.34e-8 average is taken over) and the names of the new output
-> tables (proposed: add `_genome`, for example `UT_perregion_motiflength3_genome.csv`, so the current
-> tables stay for the second method of chunk 6). An agent implementing this plan stops after chunk 4
-> and asks the user. Do not edit the notebooks, re-run them, or write anything in `results/tables/`
-> before both decisions are recorded in this file.
+> **Revised on 2026-12-08 at the user's request and done the same day** (results at the end of the
+> chunk).
 
-- [ ] `03_estimating_mutrates.ipynb`: read the chunk 4 tables. `sitesTimesMutability` is the sum of
-      count times mutability, `mean_mutability` is that sum divided by the number of trinucleotides
-      counted, and `numb_sites` is the length.
-- [ ] `04_summarystats_mutability.ipynb`: apply decision 3 to the normalising constant. Because of
-      decision 6B, compute U_T from the mean mutability times the length, not from
-      `sitesTimesMutability`, which covers only the L - 2 counted windows of each block. Re-run.
-- [ ] `05_Ud_estimation.ipynb`: re-run. The line that divides the number of sites by 3.2e9 should be
-      checked against the new coverage.
-- [ ] Re-run `scripts/uobs_quality_aligned.py`, which reads `UT_perregion_motiflength3.csv` and
-      `length_perregion.csv`.
-- [ ] Compare the new `UT_perregion_motiflength3.csv`, `length_perregion.csv` and U_d with the values
-      of 2026-11-30 (U_T total 50.79, 1.895 Gb, U_d 7.17) and write down the reason for each change.
-- [ ] Use the output names the user chooses (see the note at the top of this chunk): the two methods
-      must not overwrite each other.
+Decisions that shape this chunk, all taken by the user on 2026-12-08:
+
+- **Decision 3** (above): the 1.34e-8 average is taken over every counted position of chromosomes
+  1-22, and chromosome X is left out of U_T across the whole genome altogether.
+- **Output names:** every table and figure of this method carries the label `_UTwholegenome`
+  before the extension, so nothing written today is overwritten. The label was `_genome` at first
+  and the method was called the genome method; the user renamed both on 2026-12-08, after the
+  chunk was done, to `_UTwholegenome` and "U_T across the whole genome".
+- **Notebooks 03 to 05 are changed in place** to read the chunk 4 tables. The code that computes
+  from `human_seq.fa` leaves them; it stays in git history for the second method of chunk 6.
+- **U_obs is computed per region and chromosome first.** Until now notebook 05 multiplied the mean
+  constraint of a region (averaged over chromosomes) by the U_T of the region (summed over
+  chromosomes). Now the constraint of a region on a chromosome is multiplied by the U_T of the same
+  region on the same chromosome, and the U_obs estimate is the sum of all these products.
+- **A negative constraint is set to 0**, so the U_obs of that region on that chromosome is 0. Until
+  now the clipping was done on the region total only, where it never applied.
+- **Constraint of chromosomes 1-22 only.** The X rows of the constraint table are not read.
+- **The constraint comes from the quality-aligned pipeline**, not from `ud constraint`: the table
+  `trinuc_constraint_qualityneutral_window60_qualitythreshold0.5.csv`, which
+  `scripts/uobs_quality_aligned.py` writes. Its neutral reference is the intergenicAR alignment
+  filtered by sp_score (window 60, threshold 0.5). Per region its constraint is 0.006 to 0.016
+  lower than the one of `trinuc_constraint.csv`.
+- **What the two figures show:**
+  - `proportions_by_region`: for the sequence length, U_T and U_obs, the bar of a region is its sum
+    over chromosomes divided by the total over the eight regions that have a constraint. The
+    constraint bar is the mean over chromosomes 1-22 of the constraint with the negative values at
+    0, the same values that enter U_obs.
+  - `mutrate_by_region`: the bar of a region is the average over chromosomes of U_T divided by
+    twice the length. This is mu, the mutation rate per site of a haploid genome, as in the figure
+    of today. The average is the plain mean of the 22 chromosome values, not weighted by length
+    (confirmed by the user; the length-weighted mean is 0.4% to 1.8% lower per region).
+
+In symbols, for region r and chromosome c (1 to 22), with k the constant of decision 3:
+
+    mu[r,c]         = k * mean_mutability[r,c]
+    U_T[r,c]        = 2 * mu[r,c] * length[r,c]            (decision 6B: the length, not the windows)
+    constraint[r,c] = max(0, value in the quality-aligned constraint table)
+    U_obs[r,c]      = constraint[r,c] * U_T[r,c]
+    U_obs           = sum over r and c of U_obs[r,c]
+
+    share of length[r] = sum over c of length[r,c] / sum over r and c of length[r,c]
+    share of U_T[r]    = sum over c of U_T[r,c]    / sum over r and c of U_T[r,c]
+    share of U_obs[r]  = sum over c of U_obs[r,c]  / U_obs
+    constraint bar[r]  = mean over c of constraint[r,c]
+    mutrate bar[r]     = mean over c of U_T[r,c] / (2 * length[r,c])     (equal to mu[r,c])
+
+The sums over r run over the eight regions that have a constraint (`cds`, `utr5`, `utr3`, `introns`,
+`intronsAR`, `proximal5IG`, `proximal3IG`, `distalIG`). `intergenicAR` and `other` enter the constant
+k only.
+
+What the constraint table holds today (checked 2026-12-08, nothing written): 184 rows, eight regions
+by chromosomes 1-22 and X, so 176 rows are used. Two of them are negative, both `intronsAR`:
+chromosome 8 (-0.034) and chromosome 16 (-0.018). The table exists; chunk 5 does not re-run the
+script that wrote it. With the negative values at 0 the mean constraint of `intronsAR` is 0.0789,
+where the mean of the values as read is 0.0766; no other region changes.
+
+- [x] `03_estimating_mutrates.ipynb`: read the chunk 4 tables of chromosomes 1-22 (no X), all ten
+      regions. `sitesTimesMutability` is the sum of count times mutability, `mean_mutability` is that
+      sum divided by the number of trinucleotides counted, and `numb_sites` is the length. Write
+      `mutability_motiflength3_UTwholegenome.csv`.
+- [x] `04_summarystats_mutability.ipynb`: the normalising constant k from the mean mutability
+      weighted by length over all ten regions of chromosomes 1-22. Then, for the eight regions:
+      - the mutation rate and the U_T of every region and chromosome, written to a new table
+        `UT_perregion_perchromosome_motiflength3_UTwholegenome.csv`
+        (`Region, Chromosome, mean_mutation_rate, numb_sites, UT`). `mean_mutation_rate` is
+        mu[r,c], which is U_T[r,c] / (2 * length[r,c]);
+      - per region: the sum of U_T over chromosomes and its share
+        (`UT_perregion_motiflength3_UTwholegenome.csv`), the sum of the length and its share
+        (`length_perregion_UTwholegenome.csv`), and the mean and SEM over chromosomes of the mutation
+        rate (`average_mutrates_motiflength3_mean_sem_UTwholegenome.csv`).
+- [x] `05_Ud_estimation.ipynb`:
+      - read the quality-aligned constraint table and the per-chromosome U_T table, keep chromosomes
+        1-22, set the negative constraints to 0 and compute U_obs[r,c];
+      - write `Uobs_perregion_perchromosome_UTwholegenome.csv` (`Region, Chromosome, Constraint` as read,
+        `Constraint_used` with the negatives at 0, `UT, Uobs`) and `Uobs_perregion_UTwholegenome.csv` (per
+        region: mean of `Constraint_used`, length and share, U_T and share, mean mutation rate,
+        U_obs and share);
+      - total U_obs = the sum of U_obs[r,c];
+      - `proportions_by_region_UTwholegenome.png`: per region, the constraint bar and the three shares
+        defined above;
+      - `mutrate_by_region_UTwholegenome.png`: per region, the mean over chromosomes of
+        U_T / (2 * length), with the axis label mu as today;
+      - check the line that divides the number of sites by 3.2e9 against the new coverage.
+- [x] `scripts/uobs_quality_aligned.py` is not changed in this chunk. Notebook 05 reads the
+      constraint table it writes, so the order becomes `ud quality fit-spscore`, then the script,
+      then notebook 05, and notebook 05 no longer reads `trinuc_constraint_mean_sem.csv` of notebook
+      02. The script's own U_obs step keeps the old rule and reads the old tables of notebook 04
+      (`length_perregion.csv`, `UT_perregion_motiflength3.csv`), which stay on disk but are no
+      longer rewritten by the changed notebook 04. What happens to that step is decided with the
+      second method in chunk 6.
+- [x] Compare the new U_T, lengths and U_obs with the earlier values and write down the reason for
+      each change. Give the steps in between, so each effect is seen on its own:
+      1. the values of 2026-11-30: `trinuc_constraint.csv`, old rule (mean constraint times summed
+         U_T), `human_seq.fa` tables, with X: U_T 50.79, 1.895 Gb, U_d 7.17;
+      2. the same with the quality-aligned constraint: U_d 6.44
+         (`Uobs_qualityneutral_window60_qualitythreshold0.5.csv`);
+      3. step 2 without chromosome X, the constant k computed again without X;
+      4. step 3 under the per-chromosome rule, with the negative constraints at 0;
+      5. U_T across the whole genome.
 
 Done when: the tables in `results/tables/` are written and the differences are explained.
+
+**Done 2026-12-08.** Notebooks 03, 04 and 05 were changed in place and run in order with the `udenv`
+kernel; each ran without error. Nothing written before was overwritten: the seven new tables and the
+two new figures all carry `_UTwholegenome`.
+
+Points raised by the review and built into the notebooks:
+
+- U_T is `2 * mean_mutation_rate * numb_sites`, with the length. The earlier line of notebook 04,
+  `2 * k * sitesTimesMutability`, would have used the number of trinucleotides counted, which is
+  0.7% below the length for the eight regions and 2.0% below for `utr5`.
+  `mutability_motiflength3_UTwholegenome.csv` has one more column than planned, `numb_motifs`, the number of
+  trinucleotides counted, so `sitesTimesMutability` can be read correctly.
+- The `Chromosome` column is read as text in notebook 05 for both tables (the constraint table holds
+  `X`, the genome tables do not, and the two would otherwise not match).
+- Checks that stop the notebooks if they fail: the 64 trinucleotides of the count tables are those
+  of the Oman model; notebook 05 joins exactly 176 rows (8 regions by 22 chromosomes); the three
+  shares each sum to 1; the mean rate over all ten regions is 1.34e-8 and their U_T is
+  2 x 1.34e-8 x the total length; the sum of U_obs per region equals the sum per chromosome.
+- The 3.2e9 line of notebook 05 is kept and a second value added: the eight regions are 57.4% of
+  3.2e9 and 66.6% of the counted positions of chromosomes 1-22 (2,756,331,041, all ten regions).
+
+Result, chromosomes 1-22 (`Uobs_perregion_UTwholegenome.csv`; the two `intronsAR` values set to 0 are
+chromosomes 8 and 16):
+
+| Region | Mean constraint | Length | Share | U_T | Share | Mean mu | U_obs | Share |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cds | 0.6148 | 32,375,843 | 1.8% | 1.214 | 2.5% | 1.883e-8 | 0.746 | 11.8% |
+| introns | 0.1712 | 609,265,871 | 33.2% | 16.183 | 32.8% | 1.352e-8 | 2.782 | 44.0% |
+| intronsAR | 0.0789 | 541,176,838 | 29.5% | 14.848 | 30.1% | 1.384e-8 | 1.249 | 19.7% |
+| utr3 | 0.3170 | 25,449,351 | 1.4% | 0.696 | 1.4% | 1.381e-8 | 0.220 | 3.5% |
+| utr5 | 0.5513 | 3,150,405 | 0.2% | 0.171 | 0.3% | 2.751e-8 | 0.095 | 1.5% |
+| proximal5IG | 0.3227 | 20,556,262 | 1.1% | 0.682 | 1.4% | 1.675e-8 | 0.222 | 3.5% |
+| proximal3IG | 0.1747 | 17,185,205 | 0.9% | 0.478 | 1.0% | 1.403e-8 | 0.085 | 1.3% |
+| distalIG | 0.0560 | 587,109,623 | 32.0% | 15.047 | 30.5% | 1.304e-8 | 0.925 | 14.6% |
+| total | | 1,836,269,398 | | 49.320 | | | **6.324** | |
+
+The mean constraint and the mean mu are plain means over chromosomes, so in this table the mean
+constraint times U_T is not U_obs, and twice the mean mu times the length is not U_T.
+
+The comparison, step by step. Steps 1 to 4 were computed from the tables already on disk
+(`mutability_motiflength3.csv` per region and chromosome, and the two constraint tables), not by a
+notebook; step 5 was recomputed from the chunk 4 tables apart from the notebooks, with the same
+result.
+
+| Step | Sites (Gb) | U_T | U_obs |
+| --- | --- | --- | --- |
+| 1. 2026-11-30: `trinuc_constraint.csv`, old rule, `human_seq.fa` tables, with X | 1.895 | 50.79 | 7.17 |
+| 2. the same with the quality-aligned constraint | 1.895 | 50.79 | 6.44 |
+| 3. without chromosome X, the constant computed again | 1.816 | 48.66 | 6.00 |
+| 4a. constraint times U_T per chromosome | 1.816 | 48.66 | 6.19 |
+| 4b. negative constraints at 0 | 1.816 | 48.66 | 6.22 |
+| 5a. U_T across the whole genome, the constant over the eight regions | 1.836 | 49.21 | 6.31 |
+| 5b. U_T across the whole genome, the constant over all ten regions (the result) | 1.836 | 49.32 | 6.32 |
+
+The reason for each change:
+
+- **1 to 2, -0.73:** the quality-aligned neutral reference gives a lower constraint in every region.
+- **2 to 3, -0.44:** chromosome X leaves: 79.5 Mb and its U_T.
+- **3 to 4a, +0.19 (3.1%):** on balance the chromosomes that hold more of a region's U_T have the
+  higher constraint, so the sum of products is above the mean constraint times the summed U_T.
+- **4a to 4b, +0.03 (0.6%):** the two negative `intronsAR` constraints no longer subtract.
+- **4b to 5a, +0.09:** U_T across the whole genome itself. Seven regions gain 2.0% to 6.3% of length (positions
+  in no alignment block, fragments with several Human records, and for cds the genes without a
+  one-to-one ortholog), which adds 0.17 to U_obs. `intronsAR` loses 5.2% of its length (decision 2A,
+  positions extracted twice, and the records `--mask_shadow` left unmasked), which takes 0.08 away.
+  The mutation rate per site of a region moves by -0.7% to +0.5% (no pasting, strand, block ends,
+  other positions).
+- **5a to 5b, +0.01 (0.22%):** the eight regions are slightly more mutable than `intergenicAR` and
+  `other`, so normalising over all ten regions raises their rates by 0.22%.
+
+For reference, U_T across the whole genome with the constraint of `trinuc_constraint.csv`
+(chromosomes 1-22, same rule) gives a U_obs of 7.00.
+
+Left as it was, for chunk 6: `CLAUDE.md` and the other documents still describe the earlier notebook
+chain, and nothing rewrites the earlier tables of notebooks 03 and 04 any more.
 
 ### Chunk 6: a second method for U_T, and the documents
 
 The old path is not removed. There will be two methods to infer U_T:
 
-- **Genome method** (chunks 1 to 5): counts on the blocks of the Human genome.
+- **U_T across the whole genome** (chunks 1 to 5): counts on the blocks of the Human genome.
 - **Second method**: computes something similar to what is used today, that is, U_T from the Human
   sequence of the alignment fragments the constraint was estimated on. Its exact definition is still
   to be written down.
@@ -411,23 +581,33 @@ Only after chunk 5 has been compared.
 - [ ] Say in the documents which method feeds the reported U_d.
 - [ ] Update `CLAUDE.md`, `README.md`, `docs/pipeline_constraint_estimates.md`,
       `docs/pipeline_summary.md` and the diagram text so they describe both methods.
-- [ ] `docs/todo.md`: revise "Two different definitions of number of sites". For the genome method
-      the gap it describes remains and gets wider (see below).
+- [ ] `docs/todo.md`: revise "Two different definitions of number of sites". For U_T across the
+      whole genome the gap it describes remains and gets wider (see below). Revise "Remove
+      chromosome X from the estimates" as well: the U_obs built on U_T across the whole genome now
+      holds no X.
+- [ ] Decide what `scripts/uobs_quality_aligned.py` does with its own U_obs step, which keeps the
+      earlier rule and reads the earlier tables of notebook 04 (`length_perregion.csv`,
+      `UT_perregion_motiflength3.csv`). Since chunk 5 no notebook rewrites those tables or
+      `mutability_motiflength3.csv`; they are on disk and in git.
 
 Done when: `pytest` passes, both methods run, and the documents say what each one computes.
 
 ## What will change in the results
 
-- **More positions.** U_T will cover every annotated position of a region, including positions in no
-  alignment block and positions not aligned in all three species. Today's tables cover 1.895 Gb.
+- **More positions.** U_T will cover every annotated position of a region on chromosomes 1-22,
+  including positions in no alignment block and positions not aligned in all three species. The
+  tables of the earlier method cover 1.895 Gb with X and 1.816 Gb without.
 - **Constraint and U_T are measured on different positions.** The constraint comes from the filtered
   alignment (about 1.48 Gb for the eight regions) and is then applied to all positions of the region.
-  This is already the case today; the genome method makes the difference larger.
+  This is already the case today; U_T across the whole genome makes the difference larger.
 - **Block ends.** With decision 6B the first and last base of each block get no trinucleotide; they
   still count in the length, and their mutability is taken to be the block's mean. For cds this
   means the bases at exon ends, whose true neighbours are intron bases, are not read at all.
 - **Strand.** With decision 4B cds and UTR are read in the gene's direction, as cds is today; the
   other regions move from today's mix of strands to the plus strand. The few cds and UTR positions
   that genes of both strands share (strand 0) are read on the plus strand.
+- **The U_obs rule and the constraint change** (chunk 5): U_obs is the sum of constraint times U_T
+  per region and chromosome, with negative constraints at 0, on chromosomes 1-22, and the constraint
+  is the one of the quality-aligned pipeline. Chunk 5 reports each of these effects on its own.
 - **The region sizes change** for `intronsAR` under decision 2A and for cds under decision 1A, because
   the genome annotation and the extracted data do not hold exactly the same positions.

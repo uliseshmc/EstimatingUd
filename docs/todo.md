@@ -5,6 +5,20 @@ Items the restructure resolved are listed at the end so the history stays legibl
 
 ## Analysis decisions still open
 
+### Remove chromosome X from the estimates
+Note of 2026-12-08, at the user's request: X should be taken out of the estimates. Today every
+estimate covers chromosomes 1-22 and X (`regions.CHROMOSOMES_NO_Y`): `ud constraint` and
+`ud quality ens-spscore`, the chromosome list of notebook 03, and
+`scripts/uobs_quality_aligned.py`. Notebooks 02, 04 and 05 take whatever chromosomes the tables
+hold. So X enters the mean constraint per region, the mean mutation rates, U_T, the region lengths
+and U_d.
+
+One part is already decided: U_T across the whole genome, the method of
+`docs/human_seqtodo_plan.md` (decision 3, 2026-12-08), leaves X out. Its 1.34e-8 per-site average, mutation rates, region lengths and U_T use
+chromosomes 1-22 only. The constraint it is multiplied by still includes X, and so does everything
+computed from `human_seq.fa`. Removing X there is not done: it changes every table in
+`results/tables/`, so decide it once and rerun stage 5 and the notebooks together.
+
 ### Two different definitions of "number of sites"
 `*_ENS.csv` `aln_length` is the filtered alignment length (three species, ungapped, non-degenerate).
 `mutability_motiflength3.csv` `numb_sites` and `length_perregion.csv` are the raw Human sequence
