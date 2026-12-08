@@ -123,7 +123,7 @@ is `ud mutability`).
    `mutrate_by_region_UTwholegenome.png`).
 
 `ud mutability` and `ud uobs` take seconds and read small tables; `ud constraint` loads every fit
-(31.5 GB at its peak in the last run alone; submit `05_ens_constraint_tables.sh`). Notebooks use the `udenv` kernel,
+(31.5 GB at its peak in the last run alone; submit `05_ens_constraint_tables.sh`, which asks for 40 GB). Notebooks use the `udenv` kernel,
 read `results/tables` and write `results/figures` through `config.results_dir`, and are committed
 with outputs (nbstripout runs with `--keep-output`; it strips execution counts only).
 
