@@ -85,6 +85,20 @@ def window_options(f):
     )(f)
 
 
+def results_option(f):
+    return click.option(
+        "--results-dir",
+        "results",
+        type=click.Path(file_okay=False, path_type=Path),
+        default=None,
+        help=f"Results folder; the tables are in its tables/ sub-folder. Defaults to <repo>/results or ${RESULTS_ENV}.",
+    )(f)
+
+
+def tables_dir_of(results) -> Path:
+    return (Path(results) / "tables") if results else results_dir("tables")
+
+
 @click.group()
 @click.version_option(package_name="estimating-ud")
 def main():
@@ -212,9 +226,7 @@ def fit(chrm, submodel, regions, data_root):
     "submodels",
     multiple=True,
     type=click.Choice(SUBMODELS),
-    default=SUBMODELS,
-    show_default=True,
-    help="Submodel(s) to summarise; repeatable.",
+    help="Submodel(s) to summarise; repeatable. Default: both, or trinuc alone with --neutral quality.",
 )
 @click.option(
     "--chrm",
@@ -225,19 +237,61 @@ def fit(chrm, submodel, regions, data_root):
     help="Chromosome(s) to include; repeatable. Default: 1-22 and X.",
 )
 @click.option(
-    "--results-dir",
-    "results",
-    type=click.Path(file_okay=False, path_type=Path),
-    default=None,
-    help=f"Where to write the tables. Defaults to <repo>/results/tables or ${RESULTS_ENV}/tables.",
+    "--neutral",
+    type=click.Choice(["main", "quality"]),
+    default="main",
+    show_default=True,
+    help="Neutral intergenicAR fit: the stage 4 fit (main) or the fit of the sp_score-filtered "
+    "alignment written by ud quality fit-spscore (quality; trinuc only).",
 )
-def constraint(data_root, submodels, chromosomes, results):
-    """Stage 5: ENS and constraint tables for every region (writes results/tables/*.csv)."""
+@click.option(
+    "--window", default=None, type=int, help=f"With --neutral quality: window of the fit. [default: {QUALITY_WINDOW}]"
+)
+@click.option(
+    "--threshold",
+    default=None,
+    type=float,
+    help=f"With --neutral quality: threshold of the fit. [default: {QUALITY_THRESHOLD}]",
+)
+@results_option
+def constraint(data_root, submodels, chromosomes, neutral, window, threshold, results):
+    """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/*.csv)."""
+    if neutral == "main" and (window is not None or threshold is not None):
+        raise click.UsageError("--window and --threshold select the fit of --neutral quality; they mean nothing with --neutral main")
+    if neutral == "quality" and "singlent" in submodels:
+        raise click.UsageError("--neutral quality exists for --submodel trinuc only")
     from estimating_ud.stages import constraint as stage
 
-    tables_dir = (Path(results) / "tables") if results else results_dir("tables")
-    for path in stage.run(data_root, tables_dir, submodels, chromosomes):
+    window = QUALITY_WINDOW if window is None else window
+    threshold = QUALITY_THRESHOLD if threshold is None else threshold
+    for path in stage.run(data_root, tables_dir_of(results), submodels, chromosomes, neutral, window, threshold):
         click.echo(path)
+
+
+@main.command("mutability")
+@data_root_option
+@results_option
+def mutability(data_root, results):
+    """Mutation rates, U_T and lengths per region from the ud human-triplets tables, chr 1-22 (writes *_UTwholegenome.csv)."""
+    from estimating_ud.stages import mutability as stage
+
+    for path in stage.run(data_root, tables_dir_of(results)):
+        click.echo(path)
+
+
+@main.command("uobs")
+@window_options
+@results_option
+def uobs(window, threshold, results):
+    """U_obs: constraint (ud constraint --neutral quality) x U_T (ud mutability) per region and chromosome, chr 1-22."""
+    import pandas as pd
+
+    from estimating_ud.stages import uobs as stage
+
+    paths = stage.run(tables_dir_of(results), window, threshold)
+    for path in paths:
+        click.echo(path)
+    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results))['summary'])['Uobs'].iloc[0])!r}")
 
 
 @main.group()
@@ -302,16 +356,9 @@ def fit_spscore(chrm, data_root, window, threshold):
     default=CHROMOSOMES_NO_Y,
     help="Chromosome(s) to include; repeatable. Default: 1-22 and X.",
 )
-@click.option(
-    "--results-dir",
-    "results",
-    type=click.Path(file_okay=False, path_type=Path),
-    default=None,
-    help=f"Where to write the table. Defaults to <repo>/results/tables or ${RESULTS_ENV}/tables.",
-)
+@results_option
 def ens_spscore(data_root, window, threshold, chromosomes, results):
     """ENS of every fit-spscore pickle (writes results/tables/trinuc_ENS_spscore_*.csv)."""
     from estimating_ud.stages import quality as stage
 
-    tables_dir = (Path(results) / "tables") if results else results_dir("tables")
-    click.echo(stage.write_ens_spscore(data_root, tables_dir, window, threshold, chromosomes))
+    click.echo(stage.write_ens_spscore(data_root, tables_dir_of(results), window, threshold, chromosomes))

@@ -4,6 +4,19 @@ For every region and chromosome the ENS is computed under the region's own fitte
 matrix and under the ``intergenicAR`` matrix of the same chromosome (``selfQ`` 1 and 0 in
 the ENS table). ``constraint = (ENS_IGAR - ENS) / ENS_IGAR``. ``intergenicAR`` itself appears
 in the ENS table as ``IGAR``.
+
+The neutral ``intergenicAR`` matrix is one of two fits (``neutral``):
+
+``main``     the stage 4 fit, ``intergenicAR/chrm<chr>/sm_output/<fit>_lh.pickle``. Tables
+             ``<label>_ENS.csv``, ``<label>_constraint.csv`` and ``<label>_constraint_mean_sem.csv``.
+``quality``  the fit of the sp_score-filtered alignment written by ``ud quality fit-spscore``,
+             ``intergenicAR/quality_aligned_chrm<chr>/sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle``.
+             It exists for the trinucleotide model only. The same three tables, with
+             ``_qualityneutral_window<W>_qualitythreshold<T>`` before the extension. The rate
+             matrix and motif probabilities of every other region are those of stage 4 in both cases.
+
+The ``IGAR`` rows of the ``quality`` ENS table hold the same ENS as the table of
+``ud quality ens-spscore`` (``trinuc_ENS_spscore_*.csv``), which lists the neutral fit alone.
 """
 
 from __future__ import annotations
@@ -21,13 +34,52 @@ from estimating_ud.regions import (
     CHROMOSOMES_NO_Y,
     CONSTRAINT_REGIONS,
     NEUTRAL_REGION,
+    QUALITY_THRESHOLD,
+    QUALITY_WINDOW,
     RESULTS_LABEL,
     SUBMODELS,
     alnstat_path,
     fit_pickle,
+    quality_pickle,
 )
 
 STOP_CODON_PSEUDOCOUNT = 1e-12
+NEUTRALS = ("main", "quality")
+QUALITY_SUBMODEL = "trinuc"  # the only model the sp_score-filtered intergenicAR alignment is fitted with
+
+
+def check_neutral(neutral: str, submodel: str) -> str:
+    if neutral not in NEUTRALS:
+        msg = f"neutral must be one of {', '.join(NEUTRALS)}, not {neutral!r}"
+        raise ValueError(msg)
+    if neutral == "quality" and submodel != QUALITY_SUBMODEL:
+        msg = f"the quality neutral reference exists for the {QUALITY_SUBMODEL} model only, not for {submodel!r}"
+        raise ValueError(msg)
+    return neutral
+
+
+def neutral_tag(neutral: str, window: int = QUALITY_WINDOW, threshold: float = QUALITY_THRESHOLD) -> str:
+    """What the table names carry before the extension: nothing for ``main``."""
+    if neutral == "main":
+        return ""
+    return f"_qualityneutral_window{window}_qualitythreshold{threshold}"
+
+
+def table_paths(
+    tables_dir: Path,
+    submodel: str,
+    neutral: str = "main",
+    window: int = QUALITY_WINDOW,
+    threshold: float = QUALITY_THRESHOLD,
+) -> dict[str, Path]:
+    """The ENS, constraint and mean/SEM tables of one submodel and neutral reference."""
+    tag = neutral_tag(check_neutral(neutral, submodel), window, threshold)
+    label = RESULTS_LABEL[submodel]
+    return {
+        "ens": Path(tables_dir) / f"{label}_ENS{tag}.csv",
+        "constraint": Path(tables_dir) / f"{label}_constraint{tag}.csv",
+        "mean_sem": Path(tables_dir) / f"{label}_constraint_mean_sem{tag}.csv",
+    }
 
 
 def parse_alignment_length(s: str, fmt: str = "{:.6e}") -> str:
@@ -80,20 +132,54 @@ def calculate_constraint(ENS, ENS_neutral):
     return (ENS_neutral - ENS) / ENS_neutral
 
 
-def compute(data_root: Path, submodel: str, chromosomes=tuple(CHROMOSOMES_NO_Y), regions=tuple(CONSTRAINT_REGIONS)):
-    """Return (ENS table, constraint table) as DataFrames for one submodel."""
+def neutral_edge(
+    data_root: Path,
+    chrm: str,
+    submodel: str,
+    neutral: str = "main",
+    window: int = QUALITY_WINDOW,
+    threshold: float = QUALITY_THRESHOLD,
+):
+    """(motif probabilities, Human-edge rate matrix, alignment length) of the neutral intergenicAR fit.
+
+    The length is the formatted text of the ``_alnstat.txt`` file for ``main`` and the length of
+    the alignment kept in the pickle, an integer, for ``quality``: no ``_alnstat.txt`` is written
+    for the sp_score-filtered alignment (same source as ``ud quality ens-spscore``). The fit is
+    not kept: its alignment is large and nothing else of it is read.
+    """
+    if check_neutral(neutral, submodel) == "quality":
+        with open(quality_pickle(data_root, NEUTRAL_REGION, chrm, window, threshold), "rb") as infile:
+            igar = pickle.load(infile)
+        aln_length = len(igar.alignment)
+    else:
+        igar = load_fit(data_root, NEUTRAL_REGION, chrm, submodel)
+        aln_length = get_aln_length(data_root, NEUTRAL_REGION, chrm, submodel)
+    mprobs, Q = human_edge(igar)
+    return mprobs, Q, aln_length
+
+
+def compute(
+    data_root: Path,
+    submodel: str,
+    chromosomes=tuple(CHROMOSOMES_NO_Y),
+    regions=tuple(CONSTRAINT_REGIONS),
+    neutral: str = "main",
+    window: int = QUALITY_WINDOW,
+    threshold: float = QUALITY_THRESHOLD,
+):
+    """Return (ENS table, constraint table) as DataFrames for one submodel and neutral reference."""
+    check_neutral(neutral, submodel)
     alphabet = trinuc_alphabet()
     rows_ens, rows_constraint = [], []
     for chrm in chromosomes:
-        igar = load_fit(data_root, NEUTRAL_REGION, chrm, submodel)
-        mprobs_igar, Q_igar = human_edge(igar)
+        mprobs_igar, Q_igar, igar_length = neutral_edge(data_root, chrm, submodel, neutral, window, threshold)
         rows_ens.append(
             {
                 "Region": "IGAR",
                 "Chromosome": chrm,
                 "selfQ": 1,
                 "ENS": expected_number_subs(mprobs_igar, Q_igar, t=1.0),
-                "aln_length": get_aln_length(data_root, NEUTRAL_REGION, chrm, submodel),
+                "aln_length": igar_length,
             }
         )
         for region in regions:
@@ -108,15 +194,52 @@ def compute(data_root: Path, submodel: str, chromosomes=tuple(CHROMOSOMES_NO_Y),
     return ens, constraint
 
 
-def run(data_root: Path, tables_dir: Path, submodels=tuple(SUBMODELS), chromosomes=tuple(CHROMOSOMES_NO_Y)) -> list[Path]:
+def mean_sem(table: pd.DataFrame, column: str = "Constraint") -> pd.Series:
+    """Mean and SEM of ``column`` over chromosomes, per region: a plain mean, not weighted by length.
+
+    The result is indexed by (statistic, Region). :func:`write_mean_sem` and :func:`load_mean_sem`
+    are its writer and reader.
+    """
+    return table.groupby(["Region"])[column].agg(["mean", "sem"]).unstack()
+
+
+def write_mean_sem(stats: pd.Series, path: Path) -> None:
+    """Write :func:`mean_sem`: the header is ``,Region,0`` and every row is ``mean|sem,<region>,<value>``."""
+    stats.to_csv(path)
+
+
+def load_mean_sem(path: Path) -> pd.DataFrame:
+    """Read a ``*_mean_sem.csv`` table: one row per region, columns ``mean`` and ``sem``."""
+    stats = pd.read_csv(path, index_col=[0, 1]).iloc[:, 0]
+    return stats.unstack(0)[["mean", "sem"]]
+
+
+def run(
+    data_root: Path,
+    tables_dir: Path,
+    submodels=None,
+    chromosomes=tuple(CHROMOSOMES_NO_Y),
+    neutral: str = "main",
+    window: int = QUALITY_WINDOW,
+    threshold: float = QUALITY_THRESHOLD,
+) -> list[Path]:
+    """Write the ENS, constraint and mean/SEM tables of every submodel; return their paths.
+
+    ``submodels`` defaults to both for the ``main`` neutral reference and to the trinucleotide
+    model for ``quality``, which has no other.
+    """
+    if not submodels:
+        submodels = tuple(SUBMODELS) if neutral == "main" else (QUALITY_SUBMODEL,)
+    for submodel in submodels:
+        check_neutral(neutral, submodel)  # before any fit is loaded
     tables_dir = Path(tables_dir)
     tables_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for submodel in submodels:
-        ens, constraint = compute(data_root, submodel, chromosomes)
-        label = RESULTS_LABEL[submodel]
-        for name, table in ((f"{label}_ENS.csv", ens), (f"{label}_constraint.csv", constraint)):
-            path = tables_dir / name
-            table.to_csv(path, index=False)
-            written.append(path)
+        ens, constraint = compute(data_root, submodel, chromosomes, neutral=neutral, window=window, threshold=threshold)
+        paths = table_paths(tables_dir, submodel, neutral, window, threshold)
+        ens.to_csv(paths["ens"], index=False)
+        constraint.to_csv(paths["constraint"], index=False)
+        write_mean_sem(mean_sem(constraint), paths["mean_sem"])
+        written.extend(paths.values())
     return written

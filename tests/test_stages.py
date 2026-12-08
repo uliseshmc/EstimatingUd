@@ -2,6 +2,7 @@
 
 import pickle
 
+import pandas as pd
 import pytest
 from cogent3 import load_aligned_seqs, load_unaligned_seqs
 
@@ -80,20 +81,19 @@ def test_fit_and_constraint_singlent(data_root):
     assert cons["Constraint"].notna().all()
 
 
-def test_fit_trinuc_cds_pads_stop_codons(data_root):
+def test_fit_trinuc_cds_pads_stop_codons(data_root, trinuc_noncds_fits):
+    # the intergenicAR fit comes from the trinuc_noncds_fits fixture
     align_cds.run("22", "trinuc", data_root)
-    filter_noncds.run("22", "trinuc", data_root, regions=("intergenicAR",))
-    fit.run("22", "trinuc", data_root, regions=("intergenicAR", "cds"))
+    fit.run("22", "trinuc", data_root, regions=("cds",))
     ens, cons = constraint.compute(data_root, "trinuc", chromosomes=("22",), regions=("cds",))
     assert ens.shape == (3, 5)
     assert cons.shape == (1, 3)
 
 
-def test_quality_branch_ens(data_root, tmp_path):
-    # the fixture has no intronsAR, so only the region the later steps read
-    quality.masked_databank("22", data_root, regions=("intergenicAR",))
-    (fasta,) = quality.filter_spscore("22", data_root)
-    quality.fit_spscore("22", data_root)
+def test_quality_branch_ens(data_root, quality_fit, tmp_path):
+    # masked_databank, filter_spscore and fit_spscore ran in the quality_fit fixture
+    fasta = quality.quality_fasta(data_root, "intergenicAR", "22", regions.QUALITY_WINDOW, regions.QUALITY_THRESHOLD)
+    assert quality_fit == quality.quality_pickle(data_root, "intergenicAR", "22", regions.QUALITY_WINDOW, regions.QUALITY_THRESHOLD)
     aln = load_aligned_seqs(str(fasta), moltype="dna")
     assert len(aln) > 0 and len(aln) % 3 == 0
 
@@ -112,3 +112,67 @@ def test_quality_branch_ens(data_root, tmp_path):
 
     with pytest.raises(FileNotFoundError):
         quality.ens_spscore(data_root, window=30, chromosomes=("22",))
+
+
+def narrowed_compute(monkeypatch):
+    """``constraint.run`` has no region option and the fixture holds few regions: narrow ``compute``."""
+    compute = constraint.compute
+    monkeypatch.setattr(constraint, "compute", lambda *args, **kwargs: compute(*args, regions=("distalIG",), **kwargs))
+
+
+def test_constraint_quality_neutral(data_root, quality_fit, trinuc_noncds_fits, tmp_path, monkeypatch):
+    kwargs = {"chromosomes": ("22",), "regions": ("distalIG",)}
+    main_ens, main_cons = constraint.compute(data_root, "trinuc", **kwargs)
+    ens, cons = constraint.compute(data_root, "trinuc", **kwargs, neutral="quality")
+    assert list(ens["Region"]) == ["IGAR", "distalIG", "distalIG"] and list(ens["selfQ"]) == [1, 1, 0]
+
+    # the neutral row is the quality fit: its ENS, and the length of the alignment kept in the pickle
+    with open(quality_fit, "rb") as f:
+        length = len(pickle.load(f).alignment)
+    assert ens.loc[0, "ENS"] == quality.ens_spscore(data_root, chromosomes=("22",))["ENS"].item()
+    assert ens.loc[0, "aln_length"] == length and isinstance(ens.loc[0, "aln_length"], int)
+    # the region keeps its own stage 4 fit and its alnstat length, which is formatted text
+    assert ens.loc[1, "ENS"] == main_ens.loc[1, "ENS"]
+    assert ens.loc[1, "aln_length"] == main_ens.loc[1, "aln_length"] and isinstance(ens.loc[1, "aln_length"], str)
+    assert isinstance(main_ens.loc[0, "aln_length"], str)
+    assert cons.loc[0, "Constraint"] == (ens.loc[2, "ENS"] - ens.loc[1, "ENS"]) / ens.loc[2, "ENS"]
+
+    # On this small fixture the sp_score filter drops nothing, so the two neutral fits are alike.
+    # A neutral fit that certainly differs: the fit of distalIG itself, put where the quality fit of
+    # another window would be. distalIG measured against itself has no constraint.
+    window = 120
+    stand_in = regions.quality_pickle(data_root, "intergenicAR", "22", window, regions.QUALITY_THRESHOLD)
+    stand_in.write_bytes(regions.fit_pickle(data_root, "distalIG", "22", "trinuc").read_bytes())
+    self_ens, self_cons = constraint.compute(data_root, "trinuc", **kwargs, neutral="quality", window=window)
+    assert self_ens.loc[0, "ENS"] == self_ens.loc[1, "ENS"] == self_ens.loc[2, "ENS"] == main_ens.loc[1, "ENS"]
+    assert self_ens.loc[0, "ENS"] != main_ens.loc[0, "ENS"]
+    assert self_cons.loc[0, "Constraint"] == 0 != main_cons.loc[0, "Constraint"]
+
+    with pytest.raises(ValueError, match="trinuc model only"):
+        constraint.compute(data_root, "singlent", **kwargs, neutral="quality")
+    with pytest.raises(FileNotFoundError):  # no fit for that window
+        constraint.compute(data_root, "trinuc", **kwargs, neutral="quality", window=90)
+
+    narrowed_compute(monkeypatch)
+    paths = constraint.run(data_root, tmp_path, chromosomes=("22",), neutral="quality")
+    assert [p.name for p in paths] == [
+        "trinuc_ENS_qualityneutral_window60_qualitythreshold0.5.csv",
+        "trinuc_constraint_qualityneutral_window60_qualitythreshold0.5.csv",
+        "trinuc_constraint_mean_sem_qualityneutral_window60_qualitythreshold0.5.csv",
+    ]
+    lines = paths[0].read_text().splitlines()
+    assert lines[1].endswith(f",{length}")  # the neutral length is written as an integer
+    assert "e+" in lines[2].rsplit(",", 1)[1]  # every other length as the alnstat text
+    assert paths[2].read_text().splitlines()[:2] == [",Region,0", f"mean,distalIG,{float(cons.loc[0, 'Constraint'])!r}"]
+    with pytest.raises(ValueError, match="trinuc model only"):
+        constraint.run(data_root, tmp_path, submodels=("singlent", "trinuc"), chromosomes=("22",), neutral="quality")
+
+
+def test_constraint_run_writes_mean_sem_for_the_main_neutral(data_root, trinuc_noncds_fits, tmp_path, monkeypatch):
+    narrowed_compute(monkeypatch)
+    paths = constraint.run(data_root, tmp_path, submodels=("trinuc",), chromosomes=("22",))
+    assert [p.name for p in paths] == ["trinuc_ENS.csv", "trinuc_constraint.csv", "trinuc_constraint_mean_sem.csv"]
+    cons = pd.read_csv(paths[1])
+    stats = constraint.load_mean_sem(paths[2])
+    assert stats.loc["distalIG", "mean"] == cons["Constraint"].item()
+    assert pd.isna(stats.loc["distalIG", "sem"])  # one chromosome: no SEM

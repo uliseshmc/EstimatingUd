@@ -32,6 +32,8 @@ from estimating_ud.regions import (
     QUALITY_REGIONS,
     QUALITY_THRESHOLD,
     QUALITY_WINDOW,
+    quality_dir,
+    quality_pickle,
     raw_dir,
     region_dir,
 )
@@ -47,16 +49,8 @@ def nonmasked_dir(data_root: Path, region: str, chrm: str) -> Path:
     return Path(data_root) / region / f"nonmasked_alldata_chrm{chrm}"
 
 
-def quality_dir(data_root: Path, region: str, chrm: str) -> Path:
-    return Path(data_root) / region / f"quality_aligned_chrm{chrm}"
-
-
 def quality_fasta(data_root: Path, region: str, chrm: str, window: int, threshold: float) -> Path:
     return quality_dir(data_root, region, chrm) / f"trinucleotide_filtered_window{window}_qualitythreshold{threshold}.fa"
-
-
-def quality_pickle(data_root: Path, region: str, chrm: str, window: int, threshold: float) -> Path:
-    return quality_dir(data_root, region, chrm) / "sm_output" / f"trinucleotide_lh_window{window}_qualitythreshold{threshold}.pickle"
 
 
 def ens_csv(tables_dir: Path, window: int, threshold: float) -> Path:

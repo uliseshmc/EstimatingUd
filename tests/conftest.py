@@ -87,3 +87,24 @@ def data_root(tmp_path_factory) -> Path:
         write_fasta(root / "intergenicAR" / f"alldata_chrm{chrm}" / f"block{i}.fa", noncds_records(seed=30 + i, start=1000 * i))
         write_fasta(root / "distalIG" / f"alldata_chrm{chrm}" / f"block{i}.fa", noncds_records(seed=40 + i, start=1000 * i))
     return root
+
+
+@pytest.fixture(scope="session")
+def quality_fit(data_root) -> Path:
+    """The fit of the sp_score-filtered intergenicAR alignment of chr22 (the ``ud quality`` branch)."""
+    from estimating_ud.stages import quality
+
+    # the fixture has no intronsAR, so only the region the later steps read
+    quality.masked_databank("22", data_root, regions=("intergenicAR",))
+    quality.filter_spscore("22", data_root)
+    (path,) = quality.fit_spscore("22", data_root)
+    return path
+
+
+@pytest.fixture(scope="session")
+def trinuc_noncds_fits(data_root) -> list[Path]:
+    """Stages 3 and 4 of the trinucleotide model for the neutral region and one region with a constraint."""
+    from estimating_ud.stages import filter_noncds, fit
+
+    filter_noncds.run("22", "trinuc", data_root, regions=("intergenicAR", "distalIG"))
+    return fit.run("22", "trinuc", data_root, regions=("intergenicAR", "distalIG"))

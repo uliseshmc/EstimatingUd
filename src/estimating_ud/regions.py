@@ -8,6 +8,7 @@ The data layout is unchanged from the script generation of the pipeline:
     <data_root>/<region>/chrm<chr>/human_seq.fa        concatenated Human sequence
     <data_root>/<region>/chrm<chr>/sm_output/<fit>_lh.pickle
     <data_root>/human_triplets/chrm<chr>.csv           trinucleotide counts per region, from the genome
+    <data_root>/<region>/quality_aligned_chrm<chr>/    sp_score-filtered alignment and its fit (ud quality)
 
 ``utr5``, ``utr3`` and ``introns`` are located by coordinates (``ud genic-coords``, see
 :mod:`estimating_ud.genic_coords`) and extracted with ``eti alignments --ref_coords``, so their raw
@@ -22,7 +23,8 @@ import re
 from pathlib import Path
 
 CHROMOSOMES = [str(i) for i in range(1, 23)] + ["X", "Y"]
-CHROMOSOMES_NO_Y = CHROMOSOMES[:-1]  # constraint and mutability skip Y (no cds alignment)
+CHROMOSOMES_NO_Y = CHROMOSOMES[:-1]  # the constraint tables skip Y (no cds alignment)
+AUTOSOMES = CHROMOSOMES[:22]  # U_T across the whole genome and U_obs also leave X out
 
 SUBMODELS = ("singlent", "trinuc")
 MOTIF_LENGTH = {"singlent": 1, "trinuc": 3}
@@ -54,6 +56,20 @@ QUALITY_REGIONS = ["intergenicAR"]
 # wrappers hard-code the same values
 QUALITY_WINDOW = 60
 QUALITY_THRESHOLD = 0.5
+
+# The eight regions of the figures, in the order of the x axis, and the names shown there.
+# intergenicAR is the neutral reference and has no constraint, so it is not among them.
+REGION_LABELS = {
+    "cds": "CDS",
+    "introns": "Intron",
+    "intronsAR": "Intronic AR",
+    "utr3": "3' UTR",
+    "utr5": "5' UTR",
+    "proximal5IG": "Proximal 5' IG",
+    "proximal3IG": "Proximal 3' IG",
+    "distalIG": "Distal IG",
+}
+FIGURE_REGIONS = list(REGION_LABELS)
 
 
 def check_submodel(submodel: str) -> str:
@@ -113,6 +129,16 @@ def human_triplets_csv(data_root: Path, chrm: str) -> Path:
 
 def fit_pickle(data_root: Path, region: str, chrm: str, submodel: str) -> Path:
     return region_dir(data_root, region, chrm) / "sm_output" / f"{FIT_LABEL[check_submodel(submodel)]}_lh.pickle"
+
+
+def quality_dir(data_root: Path, region: str, chrm: str) -> Path:
+    """Folder of the sp_score-filtered alignment of a region (``ud quality filter-spscore``)."""
+    return Path(data_root) / region / f"quality_aligned_chrm{chrm}"
+
+
+def quality_pickle(data_root: Path, region: str, chrm: str, window: int, threshold: float) -> Path:
+    """Fit of the sp_score-filtered alignment (``ud quality fit-spscore``)."""
+    return quality_dir(data_root, region, chrm) / "sm_output" / f"trinucleotide_lh_window{window}_qualitythreshold{threshold}.pickle"
 
 
 def write_alnstat(path: Path, length: int) -> None:

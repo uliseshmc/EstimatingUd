@@ -8,6 +8,7 @@ from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
     ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["fit"], ["constraint"],
+    ["mutability"], ["uobs"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
 ]
@@ -32,6 +33,41 @@ def test_data_root_from_env(data_root, monkeypatch):
     result = CliRunner().invoke(main, ["human-seq", "--chrm", "22"])
     assert result.exit_code != 0  # fixture lacks intronsAR etc., but the env var was picked up
     assert "Missing option" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--neutral", "quality", "--submodel", "singlent"], "trinuc only"),
+        (["--neutral", "quality", "--submodel", "trinuc", "--submodel", "singlent"], "trinuc only"),
+        (["--window", "60"], "--neutral quality"),  # --neutral main is the default
+        (["--neutral", "main", "--threshold", "0.5"], "--neutral quality"),
+    ],
+)
+def test_constraint_neutral_usage_errors(args, message, tmp_path):
+    result = CliRunner().invoke(main, ["constraint", "--data-root", str(tmp_path), *args])
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ([], ((), "main", 60, 0.5)),
+        (["--neutral", "quality"], ((), "quality", 60, 0.5)),
+        (["--neutral", "quality", "--window", "30", "--threshold", "0.8"], ((), "quality", 30, 0.8)),
+        (["--submodel", "trinuc"], (("trinuc",), "main", 60, 0.5)),
+    ],
+)
+def test_constraint_passes_the_neutral_reference(args, expected, tmp_path, monkeypatch):
+    stage = importlib.import_module("estimating_ud.stages.constraint")
+    calls = []
+    monkeypatch.setattr(stage, "run", lambda *a: calls.append(a) or [])
+    result = CliRunner().invoke(main, ["constraint", "--data-root", str(tmp_path), "--results-dir", str(tmp_path), *args])
+    assert result.exit_code == 0, result.output
+    data_root, tables_dir, submodels, chromosomes, neutral, window, threshold = calls[-1]
+    assert (submodels, neutral, window, threshold) == expected
+    assert tables_dir == tmp_path / "tables" and len(chromosomes) == 23
 
 
 def test_bad_chromosome_rejected():

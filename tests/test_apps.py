@@ -24,7 +24,7 @@ def test_wrong_renamer_drops_everything():
 
 
 def test_human_seq_keeps_full_length():
-    # no truncation to whole trinucleotides: notebook 03 counts overlapping triplets
+    # no truncation to whole trinucleotides: the full Human sequence is written
     aln = make_aligned_seqs(noncds_records(length=301), moltype="dna")
     seq = apps.gethumanseq_noncds_aligned()(aln)
     assert len(seq) == 301
