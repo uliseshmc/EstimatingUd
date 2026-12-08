@@ -6,28 +6,50 @@ Items the restructure resolved are listed at the end so the history stays legibl
 ## Analysis decisions still open
 
 ### Remove chromosome X from the estimates
-Note of 2026-12-08, at the user's request: X should be taken out of the estimates. Today every
-estimate covers chromosomes 1-22 and X (`regions.CHROMOSOMES_NO_Y`): `ud constraint` and
-`ud quality ens-spscore`, the chromosome list of notebook 03, and
-`scripts/uobs_quality_aligned.py`. Notebooks 02, 04 and 05 take whatever chromosomes the tables
-hold. So X enters the mean constraint per region, the mean mutation rates, U_T, the region lengths
-and U_d.
+Note of 2026-12-08, at the user's request: X should be taken out of the estimates.
 
-One part is already decided: U_T across the whole genome, the method of
-`docs/human_seqtodo_plan.md` (decision 3, 2026-12-08), leaves X out. Its 1.34e-8 per-site average, mutation rates, region lengths and U_T use
-chromosomes 1-22 only. The constraint it is multiplied by still includes X, and so does everything
-computed from `human_seq.fa`. Removing X there is not done: it changes every table in
-`results/tables/`, so decide it once and rerun stage 5 and the notebooks together.
+Done on 2026-12-08 for everything that reaches a figure or U_obs: the mutation rates, region
+lengths and U_T (`ud mutability`, chromosomes 1-22), U_obs (`ud uobs`), and the mean and SEM of the
+constraint (`ud constraint`, through `constraint.used_constraint`). Notebooks 02, 04 and 05 plot
+those tables.
+
+Still holding X: the per-chromosome tables `*_ENS.csv` and `*_constraint.csv` of `ud constraint`
+and the table of `ud quality ens-spscore` (`regions.CHROMOSOMES_NO_Y`), where X is a row nothing
+downstream averages; the figures quoted in `docs/pipeline_qualityaligned.md` and
+`docs/pipeline_summary.md`, which are of earlier runs; and the five earlier tables listed in
+`docs/pipeline_constraint_estimates.md`. Decide whether X should leave the per-chromosome tables too.
+
+### The single-nucleotide model has no quality-aligned neutral reference
+Noted 2026-12-08, at the user's request, when the constraint of the figures was made the same as
+the constraint of U_obs (chromosomes 1-22, a negative constraint set to 0, quality-aligned
+intergenicAR as the neutral reference for the trinucleotide model). The quality-aligned intergenicAR alignment
+(`ud quality filter-spscore`) is fitted with the trinucleotide model only (`ud quality fit-spscore`,
+`GT_CpG_ss`), so `ud constraint --neutral quality` exists for `--submodel trinuc` alone. The
+single-nucleotide bars of the constraint figure (notebook 02) are therefore still measured against
+the stage 4 intergenicAR fit, while the trinucleotide bars beside them use the quality-aligned one:
+the two series differ in the model and in the neutral reference.
+
+Choices, none taken yet. Until one is, the figure is as in the first choice, with the difference
+stated in the text of notebook 02 and not in the figure:
+
+- Keep the single-nucleotide bars against the stage 4 fit and say so in the figure. No new fit.
+- Fit the single-nucleotide model to the quality-aligned alignment: a submodel option for
+  `ud quality fit-spscore` (the alignment is filtered in whole trinucleotides, which a
+  single-nucleotide model reads without change), a 23-task array job, and `--neutral quality` for
+  `--submodel singlent` in `ud constraint`. The two series then differ in the model only.
+- Drop the single-nucleotide bars from the figure.
 
 ### Two different definitions of "number of sites"
 `*_ENS.csv` `aln_length` is the filtered alignment length (three species, ungapped, non-degenerate).
 `mutability_motiflength3.csv` `numb_sites` and `length_perregion.csv` are the raw Human sequence
 length from `ud human-seq`, with no gap/degenerate filtering and, for cds, no codon alignment or stop
-trimming. `05_Ud_estimation.ipynb` multiplies a constraint estimated on the first set by a site count
-from the second. Document the choice or unify.
+trimming. U_obs multiplies a constraint estimated on the first set by a site count from another:
+in the earlier method the one above, and in `ud uobs` the length `ud human-triplets` counts on the
+Human genome (revising this entry for that method is an open item of `docs/human_seqtodo_plan.md`). Document the choice or unify.
 
 ### Mutation-rate means are unweighted across chromosomes
-`04_summarystats_mutability.ipynb` normalises per row with site weights, then averages across
+`ud mutability` (`mutrate_mean_sem`; until 2026-12-08 the code of
+`04_summarystats_mutability.ipynb`) normalises per row with site weights, then averages across
 chromosomes with a plain mean, so small high-mutability chromosomes are over-weighted. Use a
 site-weighted mean across chromosomes or say so.
 
@@ -114,8 +136,10 @@ unused.
 
 ### intronsAR has slightly negative constraint on two chromosomes
 Seen 2026-11-30 in `results/tables/trinuc_constraint.csv`: intronsAR on chr8 (-0.018) and chr16
-(-0.0002). Notebook 05 clips negative constraint to zero only for the class totals, not per
-chromosome, so the class mean includes these values. Decide whether that is intended.
+(-0.0002); against the quality-aligned intergenicAR, -0.034 and -0.018. Decided 2026-12-08: a
+negative constraint counts as 0, per region and chromosome, in the mean and SEM of the constraint
+and in U_obs alike (`constraint.used_constraint`). The constraint tables keep the values as
+computed. Why the two are negative is not explained.
 
 ### intronsAR counts the positions of overlapping genes more than once
 Measured 2026-12-07 on the raw fragments. `scripts/download/intronsAR.sh` runs `eti alignments

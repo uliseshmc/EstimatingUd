@@ -49,9 +49,11 @@ ud filter-noncds --chrm $chr --submodel trinuc
 
 ## Human sequence per region
 
-The mutability model (`notebooks/03_estimating_mutrates.ipynb`) needs the unaligned
-Human sequence of every region, concatenated per chromosome at full length (no truncation
-to whole trinucleotides; the notebook counts overlapping triplets).
+The earlier mutability calculation read the unaligned Human sequence of every region,
+concatenated per chromosome at full length (no truncation to whole trinucleotides; it counted
+overlapping triplets). The current one, `ud mutability`, reads the trinucleotide counts of
+`ud human-triplets` instead (`docs/pipeline_constraint_estimates.md`), so `human_seq.fa` no
+longer feeds the mutation rates.
 
 ```
 ud human-seq --chrm $chr

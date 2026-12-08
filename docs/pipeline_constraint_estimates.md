@@ -34,22 +34,66 @@ For the trinucleotide cds model the three stop codons, absent from its states, a
 into the motif probabilities with a 1e-12 pseudocount. intergenicAR appears in the ENS
 table as `IGAR`.
 
-Outputs: `results/tables/{singlent,trinuc}_ENS.csv` and `_constraint.csv`. Use
-`--submodel`, `--chrm` and `--results-dir` to restrict or redirect; on the cluster,
-`scripts/submit.sh scripts/slurm/05_constraint.sh`.
+Outputs: `results/tables/{singlent,trinuc}_ENS.csv`, `_constraint.csv` and
+`_constraint_mean_sem.csv`. Use `--submodel`, `--chrm` and `--results-dir` to restrict or redirect;
+on the cluster, `scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
 
-## Summary statistics, mutability and Ud
+The ENS and constraint tables hold chromosomes 1-22 and X with the constraint as computed. The
+mean/SEM table is the plain mean and SEM over chromosomes 1-22, with a negative constraint counted
+as 0 (`constraint.used_constraint`); U_obs uses the same values.
 
-Run the notebooks in `notebooks/` in order with the `Udenv` kernel:
+```
+ud constraint --neutral quality
+```
 
-- `02_summarystats_constraint.ipynb`: mean and SEM of constraint across chromosomes,
-  writes `results/tables/*_constraint_mean_sem.csv`.
-- `03_estimating_mutrates.ipynb`: applies the Oman et al. 2022 trinucleotide mutability
-  model to `human_seq.fa` of every region, writes `results/tables/mutability_motiflength3.csv`.
-- `04_summarystats_mutability.ipynb`: normalises to a per-site rate of 1.34e-8, writes
-  `average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv` and
-  `length_perregion.csv`.
-- `05_Ud_estimation.ipynb`: combines the above into Ud and the share of each region.
+The same three tables for the trinucleotide model, measured against the intergenicAR fit of the
+sp_score-filtered alignment (`ud quality fit-spscore`, `docs/pipeline_qualityaligned.md`) and not
+against the stage 4 intergenicAR fit. Their names end in
+`_qualityneutral_window60_qualitythreshold0.5.csv`. This is the constraint U_obs is built on. On
+the cluster, `NEUTRAL=quality scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
 
-The `*_mean_sem.csv` files are written by the notebooks with pandas' unstacked layout
-(first column `mean`/`sem`, then `Region`, then the value); notebook 05 reads that layout.
+## Mutability, U_T and U_obs
+
+```
+ud mutability
+ud uobs
+```
+
+Both read small tables and take seconds; neither needs a job.
+
+- `ud mutability` reads the trinucleotide counts of `ud human-triplets` for chromosomes 1-22
+  (`$DATA/human_triplets/chrm<chr>.csv`, all ten regions), applies the Oman et al. 2022
+  trinucleotide mutability model (`src/estimating_ud/oman_model.py`), and rescales so that the mean
+  rate over all ten regions is 1.34e-8 per site. It writes
+  `mutability_motiflength3_UTwholegenome.csv`,
+  `average_mutrates_motiflength3_mean_sem_UTwholegenome.csv`,
+  `UT_perregion_perchromosome_motiflength3_UTwholegenome.csv`,
+  `UT_perregion_motiflength3_UTwholegenome.csv` and `length_perregion_UTwholegenome.csv`.
+- `ud uobs` multiplies the constraint of every region and chromosome (quality neutral, chromosomes
+  1-22, a negative value counted as 0) by its U_T and adds the products up. It writes
+  `Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv` and
+  `Uobs_summary_UTwholegenome.csv`, one row with U_obs and the other totals (number of sites,
+  share of the genome, mean mutation rate, U_T, share of U_obs in the genic non-coding regions).
+
+## Figures
+
+Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/tables/` and write
+`results/figures/`; no table is computed or written in a notebook.
+
+- `02_summarystats_constraint.ipynb`: constraint per region for the two models
+  (`constraint_by_region.png`). The trinucleotide bars use the quality-neutral table, the
+  single-nucleotide bars the stage 4 one; see `docs/todo.md`.
+- `04_summarystats_mutability.ipynb`: the tables of `ud mutability`, the share of U_T and of the
+  length per region.
+- `05_Ud_estimation.ipynb`: the tables of `ud uobs`, `proportions_by_region_UTwholegenome.png` and
+  `mutrate_by_region_UTwholegenome.png`.
+
+There is no notebook 03: the mutability calculation it held is `ud mutability`.
+
+The `*_mean_sem*.csv` tables keep pandas' unstacked layout (first column `mean`/`sem`, then
+`Region`, then the value); `constraint.load_mean_sem` reads it.
+
+Five tables in `results/tables/` belong to the earlier method (U_T from `human_seq.fa`, chromosome X
+included) and are written by nothing any more: `mutability_motiflength3.csv`,
+`average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv`,
+`length_perregion.csv` and `Uobs_qualityneutral_window60_qualitythreshold0.5.csv`.

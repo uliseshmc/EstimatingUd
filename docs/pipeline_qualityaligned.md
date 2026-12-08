@@ -9,8 +9,9 @@ every remaining column whatever the local alignment quality. Mis-aligned stretch
 excess divergence and inflate the neutral rate matrix that every constraint is measured
 against. This branch keeps only the windows of intergenicAR whose sum-of-pairs score beats a
 threshold and refits the trinucleotide model on them, so the fit can be compared with the
-stage 4 intergenicAR fit. It is exploratory: stage 5 never reads its output. Only
-`scripts/uobs_quality_aligned.py` (step 5 below) uses the fit as the neutral reference.
+stage 4 intergenicAR fit. `ud constraint` reads its output only when asked to:
+`ud constraint --neutral quality` (step 5 below) uses the fit as the neutral reference, and U_obs
+(`ud uobs`) is built on that constraint.
 
 Three `ud quality` commands, implemented in `src/estimating_ud/stages/quality.py`, run in
 order per chromosome; a fourth summarises the fits of every chromosome in one table. A
@@ -152,45 +153,44 @@ draw another size. `app_alignment_quality.ipynb` checks
 that `filter_windows_spscore` reproduces the clean-window subset selected there. The
 defaults, 60 columns and 0.5, come from that chromosome 22 exploration.
 
-## Step 5: U_obs with the quality-aligned fit as the neutral reference
+## Step 5: constraint with the quality-aligned fit as the neutral reference
 
 ```
-python scripts/uobs_quality_aligned.py [--window 60 --threshold 0.5] [--out <folder>]
+ud constraint --neutral quality [--window 60 --threshold 0.5]
 ```
 
-`scripts/uobs_quality_aligned.py` is a stand-alone script, not a `ud` command. It repeats the
-main calculation of U_obs (`ud constraint`, then the arithmetic of notebooks 02 and 05) for the
-trinucleotide model with one change: the neutral rate matrix comes from the step 3 fit and
-not from the stage 4 intergenicAR fit. For every class and chromosome it computes the ENS
+Stage 5 for the trinucleotide model with one change: the neutral rate matrix comes from the step 3
+fit and not from the stage 4 intergenicAR fit. For every class and chromosome it computes the ENS
 under the class's own rate matrix (`selfQ` 1) and under the quality-aligned intergenicAR
 matrix with the class's own motif frequencies (`selfQ` 0), and
-`constraint = (ENS_selfQ0 - ENS_selfQ1) / ENS_selfQ0`, with the functions of
-`stages/constraint.py`. The step 4 table cannot be used for this: it holds the ENS of
-intergenicAR under its own motif frequencies, which no constraint uses. The mutation supply
-`UT`, the class lengths and the mutation rates are read, unchanged, from the tables notebook
-04 wrote, so notebooks 03 and 04 must have run first. The script changes none of the main
-tables and refuses to replace an existing table unless `--overwrite` is given.
+`constraint = (ENS_selfQ0 - ENS_selfQ1) / ENS_selfQ0`. The step 4 table cannot be used for this:
+it holds the ENS of intergenicAR under its own motif frequencies, which no constraint uses. The
+quality-aligned alignment is fitted with the trinucleotide model only, so `--submodel singlent` is
+refused (`docs/todo.md`).
 
-It writes four tables to `results/tables` (or `--out`); `<tag>` is
-`qualityneutral_window<W>_qualitythreshold<T>`:
+It writes three tables to `results/tables` (or `--results-dir`); `<tag>` is
+`qualityneutral_window<W>_qualitythreshold<T>`. The main tables are not touched.
 
 | Table | Layout |
 | --- | --- |
 | `trinuc_ENS_<tag>.csv` | as `trinuc_ENS.csv`; the `IGAR` rows repeat the step 4 table |
-| `trinuc_constraint_<tag>.csv` | as `trinuc_constraint.csv` |
-| `trinuc_constraint_mean_sem_<tag>.csv` | as `trinuc_constraint_mean_sem.csv` |
-| `Uobs_<tag>.csv` | notebook 05's `alldata_df`; total U_d is the sum of `Udregion` |
+| `trinuc_constraint_<tag>.csv` | as `trinuc_constraint.csv`: chromosomes 1-22 and X, the constraint as computed |
+| `trinuc_constraint_mean_sem_<tag>.csv` | as `trinuc_constraint_mean_sem.csv`: chromosomes 1-22, a negative constraint counted as 0 |
 
-`--neutral main` uses the stage 4 fit instead (tag `mainneutral`). It must reproduce
-`trinuc_ENS.csv`, `trinuc_constraint.csv`, `trinuc_constraint_mean_sem.csv` and notebook 05's
-total, which is how the script is validated; give it an `--out` folder outside
-`results/tables`. `--from-constraint FILE` skips the fit files and starts from an existing
-constraint table.
+`ud uobs` multiplies the constraint table by the U_T of `ud mutability`
+(`docs/pipeline_constraint_estimates.md`); notebook 02 plots the mean/SEM table.
 
-The script loads every fit pickle, so run it in a SLURM job, not on a login node. It has no
-wrapper. On 2026-12-01 one run took about a minute and peaked at 5.1 GB.
+The command loads every fit pickle, so run it in a SLURM job, not on a login node:
+`NEUTRAL=quality scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
 
-Result of the run of 2026-12-01 (window 60, threshold 0.5; chromosomes 1-22 and X). With the
+Until 2026-12-08 this step was a stand-alone script, `scripts/uobs_quality_aligned.py`, which also
+computed a U_obs with the earlier U_T tables. On 2026-12-08 (job 24997327) the command and the
+script were run side by side: the three tables above came out byte for byte the same, and the
+script was removed. Its fourth table, `Uobs_<tag>.csv`, is still in `results/tables/` and is
+written by nothing any more.
+
+Result of the script's run of 2026-12-01 (window 60, threshold 0.5; chromosomes 1-22 and X, the
+constraint as computed, the earlier U_T tables; not the numbers of `ud uobs`). With the
 stage 4 reference the script reproduced the three main tables byte for byte. With the
 quality-aligned reference the neutral ENS of a class is on average 0.9836 of the stage 4
 value (0.971 to 0.992 over classes and chromosomes), every constraint is lower, and total

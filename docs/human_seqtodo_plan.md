@@ -585,10 +585,15 @@ Only after chunk 5 has been compared.
       whole genome the gap it describes remains and gets wider (see below). Revise "Remove
       chromosome X from the estimates" as well: the U_obs built on U_T across the whole genome now
       holds no X.
-- [ ] Decide what `scripts/uobs_quality_aligned.py` does with its own U_obs step, which keeps the
-      earlier rule and reads the earlier tables of notebook 04 (`length_perregion.csv`,
-      `UT_perregion_motiflength3.csv`). Since chunk 5 no notebook rewrites those tables or
-      `mutability_motiflength3.csv`; they are on disk and in git.
+- [x] Decide what `scripts/uobs_quality_aligned.py` does with its own U_obs step. Decided
+      2026-12-08: the script is removed. Its constraint tables are written by
+      `ud constraint --neutral quality` (byte for byte the same, job 24997327) and its U_obs step
+      is dropped; U_obs is `ud uobs`. The calculations of notebooks 03, 04 and 05 moved to
+      `ud mutability` and `ud uobs` on the same day, with the same tables, and the notebooks only
+      plot. The earlier tables (`length_perregion.csv`, `UT_perregion_motiflength3.csv`,
+      `mutability_motiflength3.csv`, `average_mutrates_motiflength3_mean_sem.csv`,
+      `Uobs_qualityneutral_window60_qualitythreshold0.5.csv`) are on disk and in git, written by
+      nothing.
 
 Done when: `pytest` passes, both methods run, and the documents say what each one computes.
 

@@ -89,10 +89,12 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | Stage 3 | `ud filter-noncds` | Rename and filter the eight non-cds regions (there is no stage 2) | `<region>/chrm<chr>/*_filtered.fa` | `03_filter_noncds.sh` (8 GB / 8 h) |
 | Human sequence | `ud human-seq` | Human sequence alone, all nine regions | `human_seq.fa` | `03b_human_seq.sh` (14 GB / 8 h) |
 | Stage 4 | `ud fit` | Fit the substitution models | `sm_output/*_lh.pickle` | `04_fit.sh` (40 GB / 8 h) |
-| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X | `results/tables/*_ENS.csv`, `*_constraint.csv` | `05_constraint.sh` (30 GB / 4 h, single job) |
-| Summary | notebook 02 | Mean and SEM of constraint across chromosomes | `*_constraint_mean_sem.csv` | notebook |
-| Mutability | notebooks 03, 04 | Trinucleotide mutability, rescaling, U_T per region | `mutability_motiflength3.csv`, `UT_perregion_motiflength3.csv`, `length_perregion.csv` | notebook |
-| U_d | notebook 05 | C times U_T, summed over regions | figures and values in the notebook | notebook |
+| Human trinucleotides | `ud human-triplets` | Trinucleotide counts of ten regions on the Human genome | `human_triplets/chrm<chr>.csv` | `03c_human_triplets.sh` |
+| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X; mean and SEM of the constraint over chromosomes 1 to 22, a negative value counted as 0 | `results/tables/*_ENS.csv`, `*_constraint.csv`, `*_constraint_mean_sem.csv` | `05_ens_constraint_tables.sh` (30 GB / 4 h, single job) |
+| Stage 5, quality neutral | `ud constraint --neutral quality` | The same for the trinucleotide model against the quality-aligned intergenicAR | the three `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` | `NEUTRAL=quality` with `05_ens_constraint_tables.sh` |
+| Mutability | `ud mutability` | Trinucleotide mutability, rescaling, mutation rate, U_T and length per region, chromosomes 1 to 22 | the five `*_UTwholegenome.csv` tables of `stages/mutability.py` | run by hand (seconds) |
+| U_obs | `ud uobs` | C times U_T per region and chromosome, summed | `Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` | run by hand (seconds) |
+| Figures | notebooks 02, 04, 05 | Plot the tables; nothing is computed | `results/figures/*.png` | notebook |
 
 Stages 1, 3 and 4 are run in two versions. The **single-nucleotide** version (`singlent`) treats each base independently
 and fits cogent3's general non-reversible model (`GN`). The **trinucleotide** version (`trinuc`) uses 64 trinucleotide
@@ -100,13 +102,21 @@ states with a separate CpG-deamination rate (`GT_CpG_ss`); for coding sequence i
 omega, the relative rate of amino-acid-changing substitutions (`GNC_CpG_ss`). Both models are defined in
 `src/estimating_ud/models.py`. Notebook 05 uses the trinucleotide constraint.
 
-There is also an **exploratory side branch** (`ud quality`, documented in `docs/pipeline_qualityaligned.md`). It asks
+There is also a **side branch** (`ud quality`, documented in `docs/pipeline_qualityaligned.md`). It asks
 whether badly aligned stretches inflate the neutral reference: raw `intergenicAR` fragments are cut into 60-column
 windows, windows with a low sum-of-pairs alignment score are discarded, the trinucleotide model is refitted, and its
-ENS is compared with the stage 4 fit. Its output does not enter U_d. In the run of 2026-12-01 the filter kept 99.4%
+ENS is compared with the stage 4 fit. Since 2026-12-08 that fit is the neutral reference of the constraint behind
+U_obs (`ud constraint --neutral quality`); it does not enter the values of section 6. In the run of 2026-12-01 the filter kept 99.4%
 of the intergenicAR alignment and lowered its Human-branch ENS by 1.6% on average.
 
 ## 6. Current output
+
+Note of 2026-12-08: the table and the values of this section are those of the run of 2026-11-30 with
+the earlier method (U_T from `human_seq.fa`, chromosomes 1-22 and X, constraint against the stage 4
+intergenicAR fit, as computed). They have not been redone. The tables of the method in use since
+2026-12-08 are `results/tables/Uobs_perregion_UTwholegenome.csv` and `Uobs_summary_UTwholegenome.csv`
+(`ud uobs`): U_T across the whole genome, chromosomes 1-22, constraint against the quality-aligned
+intergenicAR with a negative value counted as 0. Their U_obs is 6.32, with U_T = 49.32 over 1.836 Gb.
 
 These values are read from `results/tables/` as written by `ud constraint` and notebooks 02 to 05 on 2026-11-30,
 and recombined exactly as notebook 05 does. `cds` and `intronsAR` were not re-extracted; their fits are from
@@ -137,15 +147,17 @@ Open items recorded in `docs/todo.md`:
 1. **Two definitions of "site".** Constraint is estimated on filtered three-species alignment columns; U_T is computed
    from the unfiltered Human sequence. Notebook 05 multiplies one by the other.
 2. **Unweighted averages across chromosomes.** The mutation-rate means give each chromosome equal weight
-   regardless of its length; notebook 02 averages constraint the same way.
-3. **The quality-filtered neutral reference has not been propagated.** The side branch compares only `intergenicAR`
-   with itself; constraints have not been recomputed against the filtered reference.
+   regardless of its length; `ud constraint` averages constraint the same way.
+3. **The quality-filtered neutral reference** is used for the trinucleotide constraint behind U_obs
+   (`ud constraint --neutral quality`, since 2026-12-08) but not for the single-nucleotide model, which has no
+   fit of the filtered alignment. Section 6 predates it.
 4. **Sequence lost in filtering.** Chromosomes 7 and 19 keep the least sequence after stage 3 in every class;
    fragments holding more than one Human record (duplicated alignment blocks, about 1% of the intron sequence)
    are dropped; 0.17% of the aligned gene-region positions are missing from the `introns` extraction.
 5. **Chromosome Y** has no filtered alignment in the classes defined by coordinates and is not used downstream.
-6. **Negative constraint.** intronsAR is slightly negative on chr8 (-0.018) and chr16 (-0.0002); notebook 05 clips
-   negative values to zero only for the class totals.
+6. **Negative constraint.** intronsAR is slightly negative on chr8 (-0.018) and chr16 (-0.0002), and more so against
+   the quality-aligned reference (-0.034 and -0.018). Since 2026-12-08 a negative value counts as 0, per region and
+   chromosome, in the mean constraint and in U_obs; why the two are negative is not explained.
 7. The scale labelled "CpG" in both trinucleotide models is bound to omega. Stage 5 does not read it, so current
    values are unaffected.
 
@@ -163,8 +175,8 @@ labels that ignored gene strand and broke for gaps between 5 and 10 kb.
 | --- | --- |
 | `src/estimating_ud/` | The package: `cli.py` (the `ud` command), `stages/` (one module per stage), `genic_coords.py` and `intergenic_coords.py` (region coordinates), `models.py`, `apps.py`, `regions.py` (names and paths), `config.py` (data and results locations) |
 | `scripts/download/`, `scripts/slurm/`, `scripts/submit.sh` | SLURM array wrappers; submit from the repository root, for example `scripts/submit.sh scripts/slurm/04_fit.sh` |
-| `notebooks/` | 02 to 05 in run order; `exploratory/` for the alignment-quality work |
-| `results/tables/`, `results/figures/` | The only outputs kept in git |
+| `notebooks/` | 02, 04 and 05 draw the figures from `results/tables/` and compute nothing; `exploratory/` for the alignment-quality work |
+| `results/tables/`, `results/figures/` | The only outputs kept in git: tables written by `ud`, figures drawn by the notebooks |
 | `docs/` | `pipeline_downloaddata.md`, `pipeline_filtering.md`, `pipeline_constraint_estimates.md`, `pipeline_qualityaligned.md`, `todo.md` |
 | `tests/` | pytest suite on synthetic data; no real alignments needed |
 | `archive/`, `unmantained_code/` | Earlier generations, kept for reference only |
