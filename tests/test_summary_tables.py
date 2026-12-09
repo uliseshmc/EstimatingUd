@@ -10,27 +10,36 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
-from estimating_ud import oman_model, regions, triplet_coords, triplet_counts
+from estimating_ud import blocks_sitesin_trinucmodel, cli, oman_model, regions, triplet_coords, triplet_counts
 from estimating_ud.cli import main
 from estimating_ud.stages import constraint, mutability, uobs
 
 TRINUCLEOTIDES = list(triplet_counts.TRINUCLEOTIDES)
 ALL_REGIONS = list(triplet_coords.REGIONS)
 N_BLOCKS = 3
+# the two sets of positions the trinucleotides are counted on
+WG, SM = "wholegenome", "sitesin_trinucmodel"
+SM_REGIONS = list(blocks_sitesin_trinucmodel.REGIONS)
 
 
-def write_triplets(data_root, chrm, seed=0, region_order=None, triplets_off_by=0):
-    """A ``human_triplets/chrm<chr>.csv`` table with random counts; returns {region: counts}."""
-    rng = random.Random(f"{seed}-{chrm}")
-    path = regions.human_triplets_csv(data_root, chrm)
+def write_triplets(data_root, chrm, seed=0, region_order=None, triplets_off_by=0, sites=WG):
+    """A count table of ``sites`` for one chromosome with random counts; returns {region: counts}.
+
+    Whole genome: ``human_triplets/chrm<chr>.csv``, ten regions. Sites in the trinucleotide model:
+    ``human_triplets_sitesin_trinucmodel/chrm<chr>.csv``, eight regions and an ``n_fragments`` column.
+    """
+    rng = random.Random(f"{seed}-{chrm}-{sites}")
+    spec = mutability.sites_of(sites)
+    path = spec.counts_csv(data_root, chrm)
     path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [",".join(["Region", "Chromosome", "n_blocks", "length", "n_triplets", *TRINUCLEOTIDES])]
+    extra = ["n_fragments"] if sites == SM else []
+    lines = [",".join(["Region", "Chromosome", *extra, "n_blocks", "length", "n_triplets", *TRINUCLEOTIDES])]
     counts = {}
-    for region in region_order or ALL_REGIONS:
+    for region in region_order or spec.regions:
         counts[region] = [rng.randrange(1, 500) for _ in TRINUCLEOTIDES]
         n_triplets = sum(counts[region])
         # every block is two bases longer than the number of its trinucleotides
-        row = [region, chrm, N_BLOCKS, n_triplets + 2 * N_BLOCKS, n_triplets + triplets_off_by, *counts[region]]
+        row = [region, chrm, *([2] if extra else []), N_BLOCKS, n_triplets + 2 * N_BLOCKS, n_triplets + triplets_off_by, *counts[region]]
         lines.append(",".join(str(x) for x in row))
     path.write_text("\n".join(lines) + "\n")
     return counts
@@ -138,7 +147,7 @@ def test_neutral_table_names(tmp_path):
 
 def test_mutability_table(tmp_path):
     counts = {chrm: write_triplets(tmp_path, chrm) for chrm in ("1", "2")}
-    table = mutability.mutability_table(tmp_path, chromosomes=("1", "2"))
+    table = mutability.mutability_table(tmp_path, WG, chromosomes=("1", "2"))
     assert list(table.columns) == mutability.MUTABILITY_COLUMNS
     assert list(table["Region"]) == ALL_REGIONS * 2
     assert list(table["Chromosome"]) == ["1"] * 10 + ["2"] * 10
@@ -156,18 +165,18 @@ def test_mutability_table(tmp_path):
 def test_mutability_table_refuses_a_table_it_does_not_understand(tmp_path):
     write_triplets(tmp_path, "1", region_order=ALL_REGIONS[::-1])
     with pytest.raises(ValueError, match="one row per region"):
-        mutability.mutability_table(tmp_path, chromosomes=("1",))
+        mutability.mutability_table(tmp_path, WG, chromosomes=("1",))
     write_triplets(tmp_path, "2", triplets_off_by=1)
     with pytest.raises(ValueError, match="n_triplets"):
-        mutability.mutability_table(tmp_path, chromosomes=("2",))
+        mutability.mutability_table(tmp_path, WG, chromosomes=("2",))
     with pytest.raises(FileNotFoundError):
-        mutability.mutability_table(tmp_path, chromosomes=("3",))
+        mutability.mutability_table(tmp_path, WG, chromosomes=("3",))
 
 
 def test_mutation_rates_average_to_persite_mu_over_all_ten_regions(tmp_path):
     for chrm in ("1", "2"):
         write_triplets(tmp_path, chrm)
-    table = mutability.mutability_table(tmp_path, chromosomes=("1", "2"))
+    table = mutability.mutability_table(tmp_path, WG, chromosomes=("1", "2"))
     rates = mutability.mutation_rates(table)
     assert len(rates) == 20 and "UT" not in table.columns  # the input is not changed
     weighted = (rates["mean_mutation_rate"] * rates["numb_sites"]).sum() / rates["numb_sites"].sum()
@@ -186,7 +195,7 @@ def test_mutability_run_writes_the_five_tables(tmp_path):
     data_root, tables = tmp_path / "data", tmp_path / "tables"
     for chrm in ("1", "2"):
         write_triplets(data_root, chrm)
-    paths = mutability.run(data_root, tables, chromosomes=("1", "2"))
+    paths = mutability.run(data_root, tables, WG, chromosomes=("1", "2"))
     assert [p.name for p in paths] == [
         "mutability_motiflength3_UTwholegenome.csv",
         "average_mutrates_motiflength3_mean_sem_UTwholegenome.csv",
@@ -203,7 +212,7 @@ def test_mutability_run_writes_the_five_tables(tmp_path):
         "length_perregion": ",Region,total_numb_sites,fraction_of_total_sites",
     }
 
-    by = dict(zip(mutability.table_paths(tables), paths))
+    by = dict(zip(mutability.table_paths(tables, WG), paths))
     perchromosome = pd.read_csv(by["ut_perchromosome"], dtype={"Chromosome": str})
     assert len(perchromosome) == 16 and set(perchromosome["Region"]) == set(regions.FIGURE_REGIONS)
     ut = pd.read_csv(by["ut_perregion"], index_col=0)
@@ -221,13 +230,13 @@ def tables(tmp_path):
     """A tables folder holding the ``ud mutability`` tables of chromosomes 1 and 2."""
     for chrm in ("1", "2"):
         write_triplets(tmp_path / "data", chrm)
-    mutability.run(tmp_path / "data", tmp_path / "tables", chromosomes=("1", "2"))
+    mutability.run(tmp_path / "data", tmp_path / "tables", WG, chromosomes=("1", "2"))
     return tmp_path / "tables"
 
 
 def test_uobs_tables(tables):
     constraint_table = write_constraint(tables, chromosomes=("1", "2", "X"))  # X is in the constraint table only
-    paths = uobs.run(tables, chromosomes=("1", "2"))
+    paths = uobs.run(tables, WG, chromosomes=("1", "2"))
     assert [p.name for p in paths] == [
         "Uobs_perregion_perchromosome_UTwholegenome.csv",
         "Uobs_perregion_UTwholegenome.csv",
@@ -266,7 +275,7 @@ def test_uobs_tables(tables):
     assert list(summary.columns) == uobs.SUMMARY_COLUMNS and len(summary) == 1
     row = summary.iloc[0]
     assert np.isclose(row["Uobs"], perchromosome["Uobs"].sum())
-    all_regions = pd.read_csv(mutability.table_paths(tables)["mutability"])
+    all_regions = pd.read_csv(mutability.table_paths(tables, WG)["mutability"])
     assert row["sites_constraint_estimate"] == all_regions["numb_sites"].sum()
     assert row["total_numb_sites"] == perregion["total_numb_sites"].sum() < row["sites_constraint_estimate"]
     assert np.isclose(row["fraction_of_sites_constraint_estimate"], row["total_numb_sites"] / row["sites_constraint_estimate"])
@@ -279,19 +288,19 @@ def test_uobs_tables(tables):
 def test_uobs_needs_every_region_and_chromosome(tables):
     write_constraint(tables, chromosomes=("1", "2"), skip=("utr5", "2"))
     with pytest.raises(ValueError, match="8 regions x 2 chromosomes"):
-        uobs.run(tables, chromosomes=("1", "2"))
+        uobs.run(tables, WG, chromosomes=("1", "2"))
     # the U_T tables hold chromosomes 1 and 2 only
     write_constraint(tables, chromosomes=("1", "2", "3"))
     with pytest.raises(ValueError, match="8 regions x 3 chromosomes"):
-        uobs.run(tables, chromosomes=("1", "2", "3"))
+        uobs.run(tables, WG, chromosomes=("1", "2", "3"))
 
 
 def test_uobs_names_the_missing_table(tables):
     with pytest.raises(FileNotFoundError, match="ud constraint --neutral quality"):
-        uobs.run(tables, chromosomes=("1", "2"))
+        uobs.run(tables, WG, chromosomes=("1", "2"))
     write_constraint(tables, chromosomes=("1", "2"))
     with pytest.raises(FileNotFoundError):
-        uobs.run(tables, window=30, chromosomes=("1", "2"))  # no constraint table for that window
+        uobs.run(tables, WG, window=30, chromosomes=("1", "2"))  # no constraint table for that window
 
 
 def test_mutability_and_uobs_commands(tmp_path):
@@ -311,3 +320,214 @@ def test_mutability_and_uobs_commands(tmp_path):
     perchromosome = pd.read_csv(results / "tables" / "Uobs_perregion_perchromosome_UTwholegenome.csv", dtype={"Chromosome": str})
     assert len(perchromosome) == 8 * 22 and "X" not in set(perchromosome["Chromosome"])
     assert float(lines[-1].split(": ")[1]) == perchromosome["Uobs"].sum()
+
+
+# ---- the two sets of sites: U_T across the whole genome and U_T on the sites in the trinucleotide model
+
+
+def test_sites_vocabulary():
+    assert list(mutability.SITES) == [WG, SM] == list(cli.SITES_CHOICES)
+    whole, model = mutability.sites_of(WG), mutability.sites_of(SM)
+    assert (whole.label, model.label) == ("UTwholegenome", "sitesin_trinucmodel")
+    assert list(whole.regions) == ALL_REGIONS and len(whole.regions) == 10
+    assert list(model.regions) == SM_REGIONS and sorted(model.regions) == sorted(regions.FIGURE_REGIONS)
+    assert whole.counts_csv("d", "3") != model.counts_csv("d", "3")
+    assert uobs.counts_other_regions(WG) and not uobs.counts_other_regions(SM)
+    # there is no default: a table is never read or named without saying which sites are meant
+    for function in (mutability.table_paths, uobs.table_paths):
+        with pytest.raises(TypeError):
+            function("tables")
+        with pytest.raises(ValueError, match="sites must be one of wholegenome, sitesin_trinucmodel"):
+            function("tables", "UTwholegenome")
+    with pytest.raises(TypeError):
+        mutability.run("data", "tables")
+    with pytest.raises(TypeError):
+        uobs.run("tables")
+    assert not hasattr(mutability, "LABEL")
+
+
+def test_no_table_of_one_set_of_sites_has_the_name_of_a_table_of_the_other(tmp_path):
+    names = {}
+    for sites in (WG, SM):
+        paths = [*mutability.table_paths(tmp_path, sites).values(), *uobs.table_paths(tmp_path, sites).values()]
+        names[sites] = {p.name for p in paths}
+        assert len(names[sites]) == 8
+    assert not names[WG] & names[SM]
+    assert all(name.endswith("_UTwholegenome.csv") for name in names[WG])
+    assert all(name.endswith("_sitesin_trinucmodel.csv") for name in names[SM])
+    assert uobs.comparison_path(tmp_path).name == "UT_methods_comparison_sitesin_trinucmodel.csv"
+
+
+def test_mutability_of_the_sites_in_the_trinucleotide_model(tmp_path):
+    data_root, tables = tmp_path / "data", tmp_path / "tables"
+    counts = {chrm: write_triplets(data_root, chrm, sites=SM) for chrm in ("1", "2")}
+    table = mutability.mutability_table(data_root, SM, chromosomes=("1", "2"))
+    assert list(table["Region"]) == SM_REGIONS * 2  # eight regions: no intergenicAR, no other
+    model = oman_model.relative_mutability()
+    weights = np.array([model[k] for k in TRINUCLEOTIDES])
+    for row in table.itertuples():
+        n = np.array(counts[row.Chromosome][row.Region])
+        assert row.numb_sites == n.sum() + 2 * N_BLOCKS
+        assert np.isclose(row.mean_mutability, (n * weights).sum() / n.sum(), rtol=1e-13)
+
+    # the constant is taken over the eight regions themselves: their mean rate is 1.34e-8
+    rates = mutability.mutation_rates(table)
+    weighted = (rates["mean_mutation_rate"] * rates["numb_sites"]).sum() / rates["numb_sites"].sum()
+    assert np.isclose(weighted, mutability.PERSITE_MU, rtol=1e-12, atol=0)
+    assert len(mutability.figure_regions(rates)) == 16
+
+    paths = mutability.run(data_root, tables, SM, chromosomes=("1", "2"))
+    assert [p.name for p in paths] == [
+        "mutability_motiflength3_sitesin_trinucmodel.csv",
+        "average_mutrates_motiflength3_mean_sem_sitesin_trinucmodel.csv",
+        "UT_perregion_perchromosome_motiflength3_sitesin_trinucmodel.csv",
+        "UT_perregion_motiflength3_sitesin_trinucmodel.csv",
+        "length_perregion_sitesin_trinucmodel.csv",
+    ]
+    assert sorted(p.name for p in tables.iterdir()) == sorted(p.name for p in paths)  # nothing else is written
+    perchromosome = pd.read_csv(paths[2], dtype={"Chromosome": str})
+    assert np.isclose(perchromosome["UT"].sum(), 2 * mutability.PERSITE_MU * perchromosome["numb_sites"].sum(), rtol=1e-12, atol=0)
+
+
+def test_mutability_reads_the_count_tables_of_its_own_sites_only(tmp_path):
+    data_root = tmp_path / "data"
+    write_triplets(data_root, "1")  # whole genome only
+    with pytest.raises(FileNotFoundError, match="human_triplets_sitesin_trinucmodel/chrm1.csv is missing: run ud triplets-sitesin-trinucmodel --chrm 1"):
+        mutability.run(data_root, tmp_path / "tables", SM, chromosomes=("1",))
+    assert not (tmp_path / "tables").exists()
+    # a table of the other sites under the name of these is refused: it holds other regions
+    write_triplets(data_root, "1", sites=SM, region_order=ALL_REGIONS)
+    with pytest.raises(ValueError, match="one row per region"):
+        mutability.mutability_table(data_root, SM, chromosomes=("1",))
+
+
+@pytest.fixture
+def both_tables(tmp_path):
+    """A tables folder with the ``ud mutability`` tables of both sets of sites and a constraint table."""
+    for chrm in ("1", "2"):
+        write_triplets(tmp_path / "data", chrm)
+        write_triplets(tmp_path / "data", chrm, sites=SM)
+    for sites in (WG, SM):
+        mutability.run(tmp_path / "data", tmp_path / "tables", sites, chromosomes=("1", "2"))
+    write_constraint(tmp_path / "tables", chromosomes=("1", "2", "X"))
+    return tmp_path / "tables"
+
+
+def test_uobs_never_uses_the_u_t_of_the_other_sites(tables):
+    # ``tables`` holds the whole-genome tables only, and a constraint table
+    write_constraint(tables, chromosomes=("1", "2"))
+    before = sorted(p.name for p in tables.iterdir())
+    with pytest.raises(FileNotFoundError, match=r"_sitesin_trinucmodel.csv is missing: run .* ud mutability --sites sitesin_trinucmodel"):
+        uobs.run(tables, SM, chromosomes=("1", "2"))
+    assert sorted(p.name for p in tables.iterdir()) == before  # nothing was written
+    result = CliRunner().invoke(main, ["uobs", "--sites", SM, "--results-dir", str(tables.parent)])
+    assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
+    assert not list(tables.glob("Uobs_*_sitesin_trinucmodel.csv"))
+
+
+def test_uobs_of_the_sites_in_the_trinucleotide_model(both_tables):
+    whole = [pd.read_csv(p) for p in uobs.run(both_tables, WG, chromosomes=("1", "2"))]
+    paths = uobs.run(both_tables, SM, chromosomes=("1", "2"))
+    assert [p.name for p in paths] == [
+        "Uobs_perregion_perchromosome_sitesin_trinucmodel.csv",
+        "Uobs_perregion_sitesin_trinucmodel.csv",
+        "Uobs_summary_sitesin_trinucmodel.csv",
+    ]
+    perchromosome, perregion, summary = (pd.read_csv(p) for p in paths)
+    # the U_T is the one of ud mutability --sites sitesin_trinucmodel, not the whole-genome one
+    own = pd.read_csv(mutability.table_paths(both_tables, SM)["ut_perchromosome"])
+    assert sorted(perchromosome["UT"]) == sorted(own["UT"])
+    assert not set(perchromosome["UT"]) & set(whole[0]["UT"])
+    # the same constraint for both
+    assert list(perchromosome["Constraint_used"]) == list(whole[0]["Constraint_used"])
+    assert (perchromosome["Uobs"] == perchromosome["Constraint_used"] * perchromosome["UT"]).all()
+
+    # the summary has no share of the counted positions (decision 20); the other columns are the same
+    assert list(summary.columns) == uobs.summary_columns(SM)
+    assert list(summary.columns) == [c for c in uobs.SUMMARY_COLUMNS if c not in uobs.SHARE_OF_COUNTED_COLUMNS]
+    assert list(whole[2].columns) == uobs.SUMMARY_COLUMNS == uobs.summary_columns(WG)
+    row = summary.iloc[0]
+    assert np.isclose(row["Uobs"], perchromosome["Uobs"].sum())
+    assert row["total_numb_sites"] == perregion["total_numb_sites"].sum() == own["numb_sites"].sum()
+    # the constant was taken over these eight regions, so their mean rate is 1.34e-8
+    assert np.isclose(row["mean_mutation_rate"], mutability.PERSITE_MU, rtol=1e-12, atol=0)
+    assert np.isclose(row["UT"], 2 * mutability.PERSITE_MU * row["total_numb_sites"], rtol=1e-12, atol=0)
+    assert not np.isclose(whole[2].iloc[0]["mean_mutation_rate"], mutability.PERSITE_MU, rtol=1e-12, atol=0)
+
+
+def test_comparison_of_the_two_sets_of_sites(both_tables):
+    with pytest.raises(FileNotFoundError, match="ud uobs --sites wholegenome"):
+        uobs.run_comparison(both_tables)
+    uobs.run(both_tables, WG, chromosomes=("1", "2"))
+    with pytest.raises(FileNotFoundError, match="ud uobs --sites sitesin_trinucmodel"):
+        uobs.run_comparison(both_tables)
+    uobs.run(both_tables, SM, chromosomes=("1", "2"))
+    path = uobs.run_comparison(both_tables)
+    assert path == both_tables / "UT_methods_comparison_sitesin_trinucmodel.csv"
+    table = pd.read_csv(path)
+    assert list(table["Region"]) == [*regions.FIGURE_REGIONS, "total"]
+    assert list(table.columns) == ["Region"] + [
+        f"{quantity}_{suffix}" for quantity in ("numb_sites", "mutation_rate", "UT", "Uobs") for suffix in (WG, SM, "ratio")
+    ]
+    by_region = {name: pd.read_csv(uobs.table_paths(both_tables, name)["perregion"]).set_index("Region") for name in (WG, SM)}
+    for name in (WG, SM):
+        regions_only = table[table["Region"] != "total"].set_index("Region")
+        assert (regions_only[f"numb_sites_{name}"] == by_region[name]["total_numb_sites"][regions_only.index]).all()
+        assert np.allclose(regions_only[f"Uobs_{name}"], by_region[name]["Udregion"][regions_only.index])
+        total = table[table["Region"] == "total"].iloc[0]
+        assert total[f"numb_sites_{name}"] == by_region[name]["total_numb_sites"].sum()
+        assert np.isclose(total[f"UT_{name}"], by_region[name]["UT"].sum())
+        assert np.isclose(total[f"Uobs_{name}"], by_region[name]["Udregion"].sum())
+        assert np.allclose(table[f"UT_{name}"], 2 * table[f"mutation_rate_{name}"] * table[f"numb_sites_{name}"])
+    # every ratio is sites in the trinucleotide model over whole genome, and U_T = length x rate
+    assert np.allclose(table["UT_ratio"], table[f"UT_{SM}"] / table[f"UT_{WG}"])
+    assert np.allclose(table["UT_ratio"], table["numb_sites_ratio"] * table["mutation_rate_ratio"])
+    with pytest.raises(ValueError, match="must hold exactly the regions"):
+        uobs.comparison({WG: by_region[WG].reset_index(), SM: by_region[SM].reset_index().iloc[1:]})
+
+
+def test_the_default_sites_of_the_commands_is_the_whole_genome(tmp_path):
+    data_root = tmp_path / "data"
+    for chrm in regions.AUTOSOMES:
+        write_triplets(data_root, chrm)
+        write_triplets(data_root, chrm, sites=SM)
+    runner = CliRunner()
+    written = {}
+    for name, options in (("default", []), ("named", ["--sites", WG])):
+        results = tmp_path / name
+        write_constraint(results / "tables", chromosomes=regions.CHROMOSOMES_NO_Y)
+        for command in ("mutability", "uobs"):
+            arguments = [command, *options, "--results-dir", str(results)]
+            if command == "mutability":
+                arguments += ["--data-root", str(data_root)]
+            result = runner.invoke(main, arguments)
+            assert result.exit_code == 0, result.output
+        written[name] = {p.name: p.read_bytes() for p in (results / "tables").iterdir()}
+    assert written["default"] == written["named"]
+    assert sum(name.endswith("_UTwholegenome.csv") for name in written["default"]) == 8
+    assert not any("sitesin_trinucmodel" in name for name in written["default"])
+
+
+def test_commands_for_the_sites_in_the_trinucleotide_model(tmp_path):
+    data_root, results = tmp_path / "data", tmp_path / "results"
+    for chrm in regions.AUTOSOMES:
+        write_triplets(data_root, chrm)
+        write_triplets(data_root, chrm, sites=SM)
+    write_constraint(results / "tables", chromosomes=regions.CHROMOSOMES_NO_Y)
+    runner = CliRunner()
+    result = runner.invoke(main, ["compare-sites", "--results-dir", str(results)])
+    assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
+    for sites in (WG, SM):
+        result = runner.invoke(main, ["mutability", "--sites", sites, "--data-root", str(data_root), "--results-dir", str(results)])
+        assert result.exit_code == 0, result.output
+        assert all(line.endswith(f"_{mutability.sites_of(sites).label}.csv") for line in result.output.splitlines())
+        result = runner.invoke(main, ["uobs", "--sites", sites, "--results-dir", str(results)])
+        assert result.exit_code == 0, result.output
+        lines = result.output.splitlines()
+        table = pd.read_csv(results / "tables" / f"Uobs_perregion_perchromosome_{mutability.sites_of(sites).label}.csv")
+        assert float(lines[-1].split(": ")[1]) == table["Uobs"].sum() and len(table) == 8 * 22
+    result = runner.invoke(main, ["compare-sites", "--results-dir", str(results)])
+    assert result.exit_code == 0, result.output
+    assert result.output.strip() == str(results / "tables" / "UT_methods_comparison_sitesin_trinucmodel.csv")
+    result = runner.invoke(main, ["uobs", "--sites", "genome", "--results-dir", str(results)])
+    assert result.exit_code == 2 and "Invalid value" in result.output

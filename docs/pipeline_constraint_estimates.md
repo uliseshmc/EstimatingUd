@@ -75,6 +75,69 @@ Both read small tables and take seconds; neither needs a job.
   `Uobs_summary_UTwholegenome.csv`, one row with U_obs and the other totals (number of sites,
   share of the genome, mean mutation rate, U_T, share of U_obs in the genic non-coding regions).
 
+### U_T on the sites in the trinucleotide model
+
+The commands above count every annotated position of a region on the Human genome ("U_T across the
+whole genome"). The constraint, however, is estimated on the filtered trinucleotide alignments,
+which hold 77.7% of those positions. A second U_T counts those positions only.
+
+The two are an upper and a lower bound for U_T, and so for U_obs:
+
+- **Upper bound: U_T across the whole genome.** Every annotated position of a region is counted. The
+  positions with no filtered alignment (not aligned in the three species, masked as a repeat, or in
+  a triplet with a gap) are given the constraint measured on the others.
+- **Lower bound: U_T on the sites in the trinucleotide model.** Only the positions the constraint
+  was measured on are counted. The others add nothing, as if no mutation in them were deleterious.
+
+The bounds are bounds on which positions are counted. The mean mutation rate per site is nearly the
+same in both: 1.34e-8 over the eight regions in the lower bound, 1.3429e-8 over the same regions in
+the upper bound (there 1.34e-8 is the mean over all ten regions). One thing raises the lower bound
+slightly: in intronsAR, positions of overlapping genes are held twice in the constraint data and are
+counted twice (5.4% of intronsAR, `docs/todo.md`).
+
+| Chromosomes 1-22, eight regions | Sites | Mean mutation rate | U_T | U_obs |
+| --- | --- | --- | --- | --- |
+| Upper bound, U_T across the whole genome | 1,836,269,398 | 1.3429e-8 | 49.32 | 6.32 |
+| Lower bound, U_T on the sites in the trinucleotide model | 1,427,613,861 | 1.34e-8 | 38.26 | 4.98 |
+
+The lower bound is 77.6% of the upper one in U_T and 78.7% in U_obs. Nearly all of the difference is
+the number of positions; the mutation rate of a region differs by 1% or less, except in utr5 (3.8%
+lower on the filtered positions). The values per region are in
+`results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`.
+
+The lower bound is computed with:
+
+```
+ud triplets-sitesin-trinucmodel --chrm $chr     # chromosomes 1-22; scripts/slurm/03d_triplets_sitesin_trinucmodel.sh
+ud mutability --sites sitesin_trinucmodel
+ud uobs --sites sitesin_trinucmodel
+ud compare-sites
+```
+
+- `ud triplets-sitesin-trinucmodel` reads the raw fragments of the eight regions that have a
+  constraint again (for cds it aligns every gene again, as stage 1 does). A fragment is used if it
+  holds one Human, one Chimpanzee and one Orangutan record. Its columns are read three at a time
+  from the first one, and a triplet is kept if all nine characters are A, C, G or T. A run of
+  consecutive kept triplets is a block; the Human trinucleotides are counted with a window that
+  stays inside the block. cds blocks are also cut at exon junctions; cds, utr5 and utr3 are read in
+  the direction of the gene and the other regions on the plus strand. Before counting, the stage
+  checks that the blocks are `trinucleotide_filtered.fa`, column for column, in the three species;
+  if not, it stops and writes no table. It writes
+  `$DATA/human_triplets_sitesin_trinucmodel/chrm<chr>.csv`, one row per region.
+- `ud mutability --sites sitesin_trinucmodel` reads those tables and rescales so that the mean rate
+  over the eight regions is 1.34e-8 per site. The length in U_T is the length of the blocks. It
+  writes the five tables above with `_sitesin_trinucmodel` in place of `_UTwholegenome`.
+- `ud uobs --sites sitesin_trinucmodel` uses the same constraint table and the same rule, and writes
+  the three U_obs tables with that label. The summary has no column for the share of counted
+  positions that have a constraint: every counted position has one.
+- `ud compare-sites` writes `UT_methods_comparison_sitesin_trinucmodel.csv`: per region and in
+  total, the number of sites, mutation rate, U_T and U_obs of both methods and their ratio.
+
+A position that the constraint data holds twice (overlapping genes in intronsAR, `docs/todo.md`) is
+counted twice here. Six cds genes whose Human coding length is not a multiple of three are in the
+constraint data and not in the counts (5,601 bases); the stage log names them. The details and the decisions are
+in `docs/human_seqtodo_plan.md`, chunk 6.
+
 ## Figures
 
 Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/tables/` and write
@@ -87,6 +150,11 @@ Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/ta
   length per region.
 - `05_Ud_estimation.ipynb`: the tables of `ud uobs`, `proportions_by_region_UTwholegenome.png` and
   `mutrate_by_region_UTwholegenome.png`.
+- `04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
+  `05_Ud_estimation_sitesin_trinucmodel.ipynb`: the same two notebooks for U_T on the sites in the
+  trinucleotide model (`proportions_by_region_sitesin_trinucmodel.png`,
+  `mutrate_by_region_sitesin_trinucmodel.png`). There is no copy of notebook 02: the constraint does
+  not depend on U_T.
 
 There is no notebook 03: the mutability calculation it held is `ud mutability`.
 

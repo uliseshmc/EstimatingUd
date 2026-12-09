@@ -44,8 +44,22 @@ stated in the text of notebook 02 and not in the figure:
 `mutability_motiflength3.csv` `numb_sites` and `length_perregion.csv` are the raw Human sequence
 length from `ud human-seq`, with no gap/degenerate filtering and, for cds, no codon alignment or stop
 trimming. U_obs multiplies a constraint estimated on the first set by a site count from another:
-in the earlier method the one above, and in `ud uobs` the length `ud human-triplets` counts on the
-Human genome (revising this entry for that method is an open item of `docs/human_seqtodo_plan.md`). Document the choice or unify.
+in the earlier method the one above, and in `ud uobs` (U_T across the whole genome, `--sites
+wholegenome`) the length `ud human-triplets` counts on the Human genome. There the gap is wider than
+in the earlier method: 1.836 Gb counted for the eight regions on chromosomes 1-22 against 1.428 Gb
+in the filtered alignments (77.7%).
+
+Revised 2026-12-08: the gap does not arise in U_T on the sites in the trinucleotide model
+(`ud uobs --sites sitesin_trinucmodel`, `docs/human_seqtodo_plan.md`, chunk 6). Its site count is the
+filtered alignment itself: `ud triplets-sitesin-trinucmodel` stops unless the positions it counts are
+`trinucleotide_filtered.fa`, column for column. The only difference left is in cds: the genes whose
+Human coding length is not a multiple of three are in the constraint data and not in the count
+(6 genes, 5,601 bases).
+
+Decided by the user on 2026-12-08: both are reported, as bounds. U_T across the whole genome is the
+upper bound (every annotated position is given the constraint measured on the filtered ones) and U_T
+on the sites in the trinucleotide model the lower bound (only the positions the constraint was
+measured on are counted). What stays open is whether a single value between them is wanted.
 
 ### Mutation-rate means are unweighted across chromosomes
 `ud mutability` (`mutrate_mean_sem`; until 2026-12-08 the code of
@@ -164,8 +178,28 @@ the genes before writing the tables, so `introns`, `utr5`, `utr3` and the interg
 position once. For comparison, cds (one `eti homologs` file per gene) counts 6,692 bases twice
 (0.02%; 32,311,773 bases summed over the 18,345 genes with a file, 32,305,081 distinct).
 
-The genome-based U_T of `docs/human_seqtodo_plan.md` counts each position once, so it removes this
-from U_T but not from the constraint. Decide whether to re-extract intronsAR from a merged coordinate
+In the filtered trinucleotide alignment (what the constraint is fitted on), measured 2026-12-08 by
+`ud triplets-sitesin-trinucmodel`, which places every block of the filtered alignment on the genome:
+
+| Chromosome | Region | Bases in the filtered alignment | Distinct positions | Positions in more than one block | Extra |
+| --- | --- | --- | --- | --- | --- |
+| 21 | intronsAR | 4,250,094 | 3,978,845 | 251,261 | 271,249 (6.8%) |
+| 22 | intronsAR | 6,063,825 | 5,762,899 | 294,375 | 300,926 (5.2%) |
+| 22 | cds | 536,265 | 536,019 | 246 | 246 (0.05%) |
+
+Over chromosomes 1-22 (job 25000224): intronsAR 422,880,066 bases, 401,295,292 distinct positions,
+21,584,774 bases counted again (5.4%; between 1.9% on chromosome 18 and 12.1% on chromosome 19);
+cds 688 bases counted again; the six regions defined by coordinate tables, none.
+
+Extra is over the distinct positions. cds on chromosome 21 and the six regions defined by coordinate
+tables, on both chromosomes, hold no position twice. So the share is lower in the filtered alignment
+than in the raw files, as expected, and the problem is confined to intronsAR and, barely, cds. The
+stage prints the same line for every region and chromosome it runs
+(`logs/triplets_sitesin_trinucmodel_*.out`).
+
+U_T across the whole genome (`docs/human_seqtodo_plan.md`, chunks 1-5) counts each position once, so
+it removes this from U_T but not from the constraint. U_T on the sites in the trinucleotide model
+(chunk 6) counts these positions as often as the constraint data holds them (decision 13). Decide whether to re-extract intronsAR from a merged coordinate
 table (for example the focal repeats inside `genic_coordinates/chrom<chr>_genes_merged.tsv`).
 
 ### `--mask_shadow` leaves a record with no focal repeat entirely unmasked

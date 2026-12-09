@@ -94,7 +94,10 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | Stage 5, quality neutral | `ud constraint --neutral quality` | The same for the trinucleotide model against the quality-aligned intergenicAR | the three `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` | `NEUTRAL=quality` with `05_ens_constraint_tables.sh` |
 | Mutability | `ud mutability` | Trinucleotide mutability, rescaling, mutation rate, U_T and length per region, chromosomes 1 to 22 | the five `*_UTwholegenome.csv` tables of `stages/mutability.py` | run by hand (seconds) |
 | U_obs | `ud uobs` | C times U_T per region and chromosome, summed | `Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` | run by hand (seconds) |
-| Figures | notebooks 02, 04, 05 | Plot the tables; nothing is computed | `results/figures/*.png` | notebook |
+| Trinucleotides on the filtered alignments | `ud triplets-sitesin-trinucmodel` | Trinucleotide counts of the eight regions on the positions of the filtered trinucleotide alignments, chromosomes 1 to 22 | `human_triplets_sitesin_trinucmodel/chrm<chr>.csv` | `03d_triplets_sitesin_trinucmodel.sh` (8 GB / 2 h) |
+| Mutability and U_obs on those positions | `ud mutability --sites sitesin_trinucmodel`, `ud uobs --sites sitesin_trinucmodel` | The same calculation on those counts, 1.34e-8 averaged over the eight regions | the eight `*_sitesin_trinucmodel.csv` tables | run by hand (seconds) |
+| Comparison | `ud compare-sites` | Number of sites, mutation rate, U_T and U_obs of the two methods | `UT_methods_comparison_sitesin_trinucmodel.csv` | run by hand (seconds) |
+| Figures | notebooks 02, 04, 05 and the `_sitesin_trinucmodel` copies of 04 and 05 | Plot the tables; nothing is computed | `results/figures/*.png` | notebook |
 
 Stages 1, 3 and 4 are run in two versions. The **single-nucleotide** version (`singlent`) treats each base independently
 and fits cogent3's general non-reversible model (`GN`). The **trinucleotide** version (`trinuc`) uses 64 trinucleotide
@@ -117,6 +120,14 @@ intergenicAR fit, as computed). They have not been redone. The tables of the met
 2026-12-08 are `results/tables/Uobs_perregion_UTwholegenome.csv` and `Uobs_summary_UTwholegenome.csv`
 (`ud uobs`): U_T across the whole genome, chromosomes 1-22, constraint against the quality-aligned
 intergenicAR with a negative value counted as 0. Their U_obs is 6.32, with U_T = 49.32 over 1.836 Gb.
+
+A second U_T, on the positions of the filtered trinucleotide alignments only (`--sites
+sitesin_trinucmodel`, `docs/pipeline_constraint_estimates.md`), is computed beside it. The two are
+reported together: U_T across the whole genome is the upper bound of U_T and of U_obs (every
+annotated position is given the constraint measured on the filtered ones), and U_T on the sites in
+the trinucleotide model is the lower bound (only the positions the constraint was measured on are
+counted). Its U_obs is 4.98, with U_T = 38.26 over 1.428 Gb. The pipeline diagram of section 2 does
+not show the second one.
 
 These values are read from `results/tables/` as written by `ud constraint` and notebooks 02 to 05 on 2026-11-30,
 and recombined exactly as notebook 05 does. `cds` and `intronsAR` were not re-extracted; their fits are from

@@ -561,6 +561,9 @@ There are then two methods to infer U_T:
   only on the Human sequence of the positions the trinucleotide model was fitted on, that is, the
   columns of `trinucleotide_filtered.fa`.
 
+The two are reported together as bounds (decision 21): the first is the upper bound of U_T, the
+second the lower bound.
+
 #### The definition
 
 1. **Which alignments.** The `eti` alignment fragments of every region in
@@ -703,22 +706,22 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
 #### Steps
 
 0. **A fixed starting point.**
-   - [ ] Commit the work that is pending today (`src/estimating_ud/stages/uobs.py`,
+   - [x] Commit the work that is pending today (`src/estimating_ud/stages/uobs.py`,
          `tests/test_summary_tables.py`, `results/tables/Uobs_summary_UTwholegenome.csv` and the
          rest of `git status`), when the user says to, before any code of this chunk is written.
          Step 10 compares the `_UTwholegenome` tables with this commit.
 1. **Block finder** (new module `src/estimating_ud/blocks_sitesin_trinucmodel.py`).
-   - [ ] A function that takes the three aligned sequences of one alignment and returns its blocks
+   - [x] A function that takes the three aligned sequences of one alignment and returns its blocks
          (start and stop column).
-   - [ ] A function that takes a raw fragment file and returns its Human blocks, each with its place
+   - [x] A function that takes a raw fragment file and returns its Human blocks, each with its place
          on the genome (from the record name) and its sequence oriented by point 5, or nothing if
          the fragment is not one-to-one. utr5 and utr3 blocks are cut where the strand of
          `triplet_coords.stranded_blocks` changes.
-   - [ ] For cds: align one gene as stage 1 does, find the blocks, and cut them at the exon junctions
+   - [x] For cds: align one gene as stage 1 does, find the blocks, and cut them at the exon junctions
          of decision 11. The apps are imported from `stages/align_cds.py`, not built again, so that
          module's `numpy.seterr(divide="ignore")` is in effect (without it `progressive_align` can
          stop with `FloatingPointError`); `omit_degenerates` and `concat` are left out.
-   - [ ] Tests (`tests/triplet_coords/test_blocks_sitesin_trinucmodel.py`) on short made-up
+   - [x] Tests (`tests/triplet_coords/test_blocks_sitesin_trinucmodel.py`) on short made-up
          alignments with the answer worked out by hand:
          - a gap, a `?` and an `N` in each species in turn; the frame starting at the first column; a
            trailing partial triplet; a block of one triplet;
@@ -735,38 +738,38 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
          - a cds gene whose Human record differs from the annotation (the stage stops and names it);
          - a decision 19 gene (reported, in the check of step 3, not in the counts).
 2. **Counting** (reusing `triplet_counts.count_block` on each oriented Human block).
-   - [ ] Add the tables and lengths of all blocks of a region, and keep the number of blocks and of
+   - [x] Add the tables and lengths of all blocks of a region, and keep the number of blocks and of
          fragments used.
 3. **Built-in check: the blocks are the filtered alignment, exactly.** The fragments (for cds, the
    genes) are read in the order of the data store, the order in which stage 1 and stage 3
    concatenated them. Before any block is cut at an exon junction or a strand change, and before
    any sequence is turned to another strand:
-   - [ ] the columns of the blocks of each fragment, in the three species, are compared with the next
+   - [x] the columns of the blocks of each fragment, in the three species, are compared with the next
          stretch of the same length of `<region>/chrm<chr>/trinucleotide_filtered.fa`, and must be
          identical;
-   - [ ] the total must be the length in `trinucleotide_filtered_alnstat.txt`, with nothing left over
+   - [x] the total must be the length in `trinucleotide_filtered_alnstat.txt`, with nothing left over
          in the file;
-   - [ ] for cds the comparison is made with every gene, the decision 19 genes included; only then
+   - [x] for cds the comparison is made with every gene, the decision 19 genes included; only then
          are those genes taken out of the counts (if stage 1 dropped them they have no blocks and
          nothing is taken out).
-   - [ ] On the first difference the stage stops: it names the region, the fragment or gene and the
+   - [x] On the first difference the stage stops: it names the region, the fragment or gene and the
          column, and writes no table for that chromosome (no partial table).
-   - [ ] Tests: the check passes on a synthetic region, and fails with that message when one base of
+   - [x] Tests: the check passes on a synthetic region, and fails with that message when one base of
          the filtered file is changed and when a fragment is missing from it.
 4. **Positions held twice** (decision 13). On chromosomes 21 and 22, place every block on the genome
    (record coordinates; for cds the exon map) and report per region the bases held by more than one
    block. Add the numbers to the todo entry "intronsAR counts the positions of overlapping genes more
    than once", extended to any other region where they are not 0. Nothing is removed from the counts.
 5. **Stage and command.**
-   - [ ] `src/estimating_ud/stages/triplets_sitesin_trinucmodel.py` with `run(chrm, data_root)`, new
+   - [x] `src/estimating_ud/stages/triplets_sitesin_trinucmodel.py` with `run(chrm, data_root)`, new
          command `ud triplets-sitesin-trinucmodel --chrm <chr>`, path helper in `regions.py`.
-   - [ ] It writes `$DATA/human_triplets_sitesin_trinucmodel/chrm<chr>.csv`: one row per region (the
+   - [x] It writes `$DATA/human_triplets_sitesin_trinucmodel/chrm<chr>.csv`: one row per region (the
          eight regions; no intergenicAR, decision 17, and no `other`), columns `Region, Chromosome,
          n_fragments, n_blocks, length, n_triplets` and the 64 trinucleotides. The folder
          `$DATA/human_triplets/` of U_T across the whole genome is not touched.
-   - [ ] The log lists the decision 19 genes of the chromosome (gene id, coding length, and the bases
+   - [x] The log lists the decision 19 genes of the chromosome (gene id, coding length, and the bases
          they would have added).
-   - [ ] SLURM wrapper `scripts/slurm/03d_triplets_sitesin_trinucmodel.sh`, `--array=1-22` (task 23,
+   - [x] SLURM wrapper `scripts/slurm/03d_triplets_sitesin_trinucmodel.sh`, `--array=1-22` (task 23,
          chromosome X, is not submitted), 8 GB and 2 hours per task. Expected for chromosome 1: about
          8 minutes for the non-cds regions (chromosome 21 took one minute in plain Python and
          chromosome 1 is about eight times larger) and about 7 minutes for the 1,903 cds files (40
@@ -775,11 +778,11 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
    (`mutability.LABEL = "UTwholegenome"`), and `ud uobs` finds the U_T it reads through it. If the new
    option only changed the names of the outputs, `ud uobs` would read the U_T across the whole genome
    and write it under the new label without any error. So:
-   - [ ] `mutability.table_paths`, `mutability.mutability_table` and `mutability.run` take which sites
+   - [x] `mutability.table_paths`, `mutability.mutability_table` and `mutability.run` take which sites
          are meant as an argument, and from it the label, the folder of the count tables and the list
          of regions the tables must hold (ten for the whole genome, eight here). Nothing reads a
          module-level label any more.
-   - [ ] `ud mutability --sites wholegenome|sitesin_trinucmodel` (default `wholegenome`). With
+   - [x] `ud mutability --sites wholegenome|sitesin_trinucmodel` (default `wholegenome`). With
          `sitesin_trinucmodel` it reads the step 5 tables, computes `k_sites` (decision 9, over the
          eight regions, decision 17) and writes, in `results/tables/`:
          `mutability_motiflength3_sitesin_trinucmodel.csv`,
@@ -788,17 +791,17 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
          `UT_perregion_motiflength3_sitesin_trinucmodel.csv`,
          `length_perregion_sitesin_trinucmodel.csv`.
 7. **U_obs.**
-   - [ ] `uobs.table_paths` and `uobs.run` take the same argument, and read the U_T tables of that
+   - [x] `uobs.table_paths` and `uobs.run` take the same argument, and read the U_T tables of that
          label only. `ud uobs --sites wholegenome|sitesin_trinucmodel` (default `wholegenome`). With
          `sitesin_trinucmodel` it reads the step 6 U_T and the same constraint table as today, and
          writes `Uobs_perregion_perchromosome_sitesin_trinucmodel.csv`,
          `Uobs_perregion_sitesin_trinucmodel.csv` and `Uobs_summary_sitesin_trinucmodel.csv`.
-   - [ ] Test: with only the `_UTwholegenome` tables in the folder, `ud uobs --sites
+   - [x] Test: with only the `_UTwholegenome` tables in the folder, `ud uobs --sites
          sitesin_trinucmodel` stops with an error naming the missing table, and writes nothing.
-   - [ ] `Uobs_summary_sitesin_trinucmodel.csv` has no `sites_constraint_estimate` and no
+   - [x] `Uobs_summary_sitesin_trinucmodel.csv` has no `sites_constraint_estimate` and no
          `fraction_of_sites_constraint_estimate` column (decision 20).
 8. **Notebooks and figures.**
-   - [ ] Copies `notebooks/04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
+   - [x] Copies `notebooks/04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
          `notebooks/05_Ud_estimation_sitesin_trinucmodel.ipynb`. Each sets the sites once, in its
          first code cell, and takes every table path and every figure name from it, so no
          `_UTwholegenome` name is left in a copy (notebook 05 has the two figure names written out
@@ -807,33 +810,34 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
          change only as far as `table_paths` needs its new argument. Notebook 02 is not copied
          (decision 18).
 9. **Comparison.**
-   - [ ] `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`: per region and in total,
+   - [x] `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`: per region and in total,
          the length, mean mutation rate, U_T and U_obs of both methods, and the share of the length
          of U_T across the whole genome that the filtered positions are. The reason for each
          difference is written below this chunk, as chunk 5 did: the length (positions outside the
          filtered alignment), the constant (`k_sites` against `k`), and the mutation rate per site
          (which trinucleotides the filtered positions hold).
 10. **Tests and run.**
-    - [ ] `pytest` passes, the new tests included.
-    - [ ] The defaults write what they wrote before: after `ud mutability` and `ud uobs` with no
+    - [x] `pytest` passes, the new tests included (289 passed, 2026-12-08).
+    - [x] The defaults write what they wrote before: after `ud mutability` and `ud uobs` with no
           `--sites`, `git diff --exit-code -- 'results/tables/*_UTwholegenome.csv'` finds no
           difference from the commit of step 0. A test also checks, on the synthetic tables, that
           the default and `--sites wholegenome` give the same files.
-    - [ ] Run chromosomes 21 and 22 by hand, after checking the memory headroom of the session job.
-    - [ ] Submit the array for chromosomes 1-22, only after asking the user.
-    - [ ] Check the logs, then run `ud mutability --sites sitesin_trinucmodel`, `ud uobs --sites
+    - [x] Run chromosomes 21 and 22 by hand, after checking the memory headroom of the session job.
+    - [x] Submit the array for chromosomes 1-22, only after asking the user (job 25000224).
+    - [x] Check the logs, then run `ud mutability --sites sitesin_trinucmodel`, `ud uobs --sites
           sitesin_trinucmodel` and the two notebook copies.
 11. **Documents.**
-    - [ ] `CLAUDE.md`: remove the sentence that says the raw `eti` output in
+    - [x] `CLAUDE.md`: remove the sentence that says the raw `eti` output in
           `<region>/alldata_chrm<chr>/` can be tarred and deleted once stages 1-3 and `human-seq`
           have run, and say that these folders are an input of `ud triplets-sitesin-trinucmodel` and
           must be kept. The same in any other document that says so.
-    - [ ] Say in the documents which method feeds the reported U_d. `docs/pipeline_summary.md`,
+    - [x] Say in the documents which method feeds the reported U_d: both, as upper and lower bound
+          (decision 21). `docs/pipeline_summary.md`,
           section 6, still shows the values of the earlier method (7.17) with a note that says so.
-    - [ ] Update `CLAUDE.md`, `README.md`, `docs/pipeline_constraint_estimates.md`,
+    - [x] Update `CLAUDE.md`, `README.md`, `docs/pipeline_constraint_estimates.md`,
           `docs/pipeline_summary.md` and the diagram text so they describe both methods. Done on
           2026-12-08 for U_T across the whole genome and its commands.
-    - [ ] `docs/todo.md`: revise "Two different definitions of number of sites": the gap remains and
+    - [x] `docs/todo.md`: revise "Two different definitions of number of sites": the gap remains and
           widens for U_T across the whole genome, and does not arise for this method.
 12. **What is left of the earlier method.** This method does not use `human_seq.fa`. `stages/human_seq.py`,
     `gethumanseq_cds_unaligned`, `gethumanseq_noncds_aligned`, `number_of_motifs`, `human_seq_fasta`,
@@ -897,6 +901,19 @@ the formulas of point 8 are those of `normalizer_constant` and `mutation_rates`.
   1.34e-8 exactly, because `k_sites` is chosen to make it so. The comparison table of step 9 gives
   the share of the whole-genome length that the filtered positions are.
 
+#### Decision 21, taken by the user on 2026-12-08, after the implementation
+
+- **21. The two methods are an upper and a lower bound for U_T.** U_T across the whole genome is the
+  upper bound: it counts every annotated position of a region, and so gives the positions with no
+  filtered alignment the constraint measured on the others. U_T on the sites in the trinucleotide
+  model is the lower bound: it counts only the positions the constraint was measured on, as if the
+  others added nothing. U_obs has the same two bounds. The documents say this
+  (`docs/pipeline_constraint_estimates.md`, `docs/pipeline_summary.md`, `README.md`, `CLAUDE.md`,
+  `docs/todo.md`). Two things to keep in mind when the bounds are quoted: they are bounds on which
+  positions are counted, with nearly the same mean mutation rate per site (1.3429e-8 and 1.34e-8
+  over the eight regions); and the positions that intronsAR holds twice (decision 13) raise the
+  lower bound slightly.
+
 #### Note for the user, written at the user's request on 2026-12-08
 
 In the user's words: "I need to go back in the whole genome U_T estimate and get 1.3429e-8 across
@@ -905,6 +922,129 @@ genome, weighted by length (`mean_mutation_rate` in `Uobs_summary_UTwholegenome.
 1.34e-8 because there the 1.34e-8 average is taken over all ten regions (decision 3). Nothing in
 this chunk acts on the note: `k_sites` is set with 1.34e-8 (decision 9). The value is one argument
 of the code (`persite_mu`), so it can be changed without touching anything else.
+
+The user said later the same day that the note is about the U_T estimate across the whole genome,
+not about this method. So nothing changes here, and the item stays with the user, for chunks 1 to 5.
+
+#### Implementation (2026-12-08)
+
+Written, tested and run on chromosomes 1-22; the result is in the next section.
+
+What exists:
+
+- `src/estimating_ud/blocks_sitesin_trinucmodel.py` (blocks, their place on the genome, the check
+  against the filtered alignment) and `src/estimating_ud/stages/triplets_sitesin_trinucmodel.py`
+  (`ud triplets-sitesin-trinucmodel --chrm <chr>`), with `scripts/slurm/03d_triplets_sitesin_trinucmodel.sh`.
+- `ud mutability --sites` and `ud uobs --sites` (`wholegenome` by default, or `sitesin_trinucmodel`).
+  `stages/mutability.py` has no module-level label any more: `mutability.sites_of(name)` gives the
+  label, the folder of the count tables and the list of regions, and every function takes it.
+- `ud compare-sites` writes the comparison table of step 9. It was not a command in the plan; it is
+  one because no table may be computed in a notebook.
+- The notebook copies, run after the tables were written.
+- Tests: `tests/triplet_coords/test_blocks_sitesin_trinucmodel.py`,
+  `tests/triplet_coords/test_triplets_sitesin_trinucmodel.py` (a made-up chromosome whose filtered
+  files are written by the real stages 1 and 3, compared with a count made base by base in another
+  way), and additions to `tests/test_summary_tables.py` and `tests/test_cli.py`.
+
+Where the code differs from the text above, and what was found on the way:
+
+- **Strand of a UTR position.** It is taken from the UTR stretches of
+  `genic_coords.build_partition` before the repeats are removed, with
+  `triplet_coords.stranded_blocks` deciding the strand position by position (decision 4). A block
+  position that lies in no such stretch stops the stage. This is a weaker test than "the position
+  lies in a block of chunk 1", which would also refuse a repeat; a repeat is masked in the fragments
+  and so cannot be in a block.
+- **A table from an earlier run.** The stage removes the table of its chromosome before it starts,
+  so a run that stops leaves no table for `ud mutability` to read. A test found that it otherwise
+  would.
+- **The decision 19 genes.** Of the 8 genes, stage 1 aligned 6 (they have no stop codon; their
+  coding sequence is incomplete in the annotation): ENSG00000172208, ENSG00000176922 and
+  ENSG00000181273 on chromosome 11, ENSG00000175398 on 12, ENSG00000183024 on 17 and
+  ENSG00000168828 on 9, about 5,600 block bases together. The other 2 (ENSG00000160818 on
+  chromosome 1, ENSG00000196383 on 14) have a stop codon inside and were dropped by stage 1. So the
+  cds length of this method is below the filtered cds length by 5,601 bases.
+- **A check that tested nothing.** `mutability.mutation_rates` compared rates of about 1e-8 with
+  `numpy.isclose` and its default absolute tolerance of 1e-8, under which any two such rates are
+  equal. Both checks now use `rtol=1e-12, atol=0`. The committed tables pass (relative error about
+  1e-16) and are unchanged.
+- **The default is unchanged.** After the change, `ud mutability` and `ud uobs` with no `--sites`
+  rewrite the eight `_UTwholegenome` tables with no difference from commit `d3e27a8`
+  (`git diff --exit-code`), U_obs 6.324262586812371.
+
+Chromosomes 21 and 22, run by hand in the session job (48 s and 81 s, 1.1 GB at the peak). In every
+region the blocks are `trinucleotide_filtered.fa` exactly, in the three species:
+
+| Region | chr 21 blocks | chr 21 bases | chr 22 blocks | chr 22 bases |
+| --- | --- | --- | --- | --- |
+| cds | 1,655 | 245,595 | 3,574 | 536,265 |
+| utr5 | 501 | 20,838 | 1,059 | 42,180 |
+| utr3 | 4,145 | 214,743 | 7,700 | 398,451 |
+| introns | 105,027 | 5,574,099 | 122,897 | 6,271,968 |
+| intronsAR | 65,443 | 4,250,094 | 99,353 | 6,063,825 |
+| proximal5IG | 3,569 | 180,834 | 5,192 | 250,866 |
+| proximal3IG | 3,103 | 156,231 | 4,650 | 217,731 |
+| distalIG | 108,788 | 6,278,742 | 54,312 | 3,232,323 |
+
+Blocks are short: 42 to 65 bases on average outside cds. Each block loses two trinucleotides
+at its ends (they count in the length and take the mean mutability of the region), so about 4% of
+the bases have no window of their own, against far fewer in U_T across the whole genome.
+
+Positions held twice (step 4): intronsAR, 271,249 bases counted again on chromosome 21 (6.8% of the
+distinct positions) and 300,926 on chromosome 22 (5.2%); cds, 246 bases on chromosome 22; no other
+region. Written into `docs/todo.md`, "intronsAR counts the positions of overlapping genes more than
+once".
+
+#### Result (2026-12-08)
+
+The array (job 25000224, chromosomes 1-22) finished in 1 to 13 minutes per chromosome with at most
+3.8 GB. On every chromosome and in all eight regions the blocks are `trinucleotide_filtered.fa`
+exactly, in the three species; no cds gene had to be refused. The six decision 19 genes were left
+out of the counts: 5,601 bases, which is the whole difference between the length counted
+(1,427,613,861) and the filtered length (1,427,619,462).
+
+Lower bound (this method): **U_T = 38.26 and U_obs = 4.98** over 1.428 Gb, with a mean mutation
+rate of 1.34e-8. Upper bound (U_T across the whole genome): U_T = 49.32 and U_obs = 6.32 over
+1.836 Gb. From `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv` (`ud compare-sites`);
+"upper" is U_T across the whole genome, "lower" is this method, mutation rates in units of 1e-8:
+
+| Region | Sites, upper | Sites, lower | Ratio | Rate, upper | Rate, lower | Ratio | U_T, upper | U_T, lower | Ratio | U_obs, upper | U_obs, lower | Ratio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cds | 32,375,843 | 27,407,718 | 0.847 | 1.8745 | 1.8617 | 0.993 | 1.214 | 1.020 | 0.841 | 0.746 | 0.628 | 0.842 |
+| introns | 609,265,871 | 485,197,563 | 0.796 | 1.3281 | 1.3171 | 0.992 | 16.183 | 12.781 | 0.790 | 2.782 | 2.198 | 0.790 |
+| intronsAR | 541,176,838 | 422,880,066 | 0.781 | 1.3718 | 1.3857 | 1.010 | 14.848 | 11.719 | 0.789 | 1.249 | 0.989 | 0.792 |
+| utr3 | 25,449,351 | 20,916,987 | 0.822 | 1.3668 | 1.3584 | 0.994 | 0.696 | 0.568 | 0.817 | 0.220 | 0.180 | 0.819 |
+| utr5 | 3,150,405 | 2,316,702 | 0.735 | 2.7182 | 2.6152 | 0.962 | 0.171 | 0.121 | 0.708 | 0.095 | 0.067 | 0.708 |
+| proximal5IG | 20,556,262 | 14,691,015 | 0.715 | 1.6600 | 1.6640 | 1.002 | 0.682 | 0.489 | 0.716 | 0.222 | 0.159 | 0.717 |
+| proximal3IG | 17,185,205 | 12,267,753 | 0.714 | 1.3896 | 1.3790 | 0.992 | 0.478 | 0.338 | 0.708 | 0.085 | 0.060 | 0.710 |
+| distalIG | 587,109,623 | 441,936,057 | 0.753 | 1.2815 | 1.2697 | 0.991 | 15.047 | 11.223 | 0.746 | 0.925 | 0.698 | 0.754 |
+| **total** | 1,836,269,398 | 1,427,613,861 | 0.777 | 1.3429 | 1.3400 | 0.998 | 49.320 | 38.260 | 0.776 | 6.324 | 4.980 | 0.787 |
+
+Why the two differ:
+
+- **The length.** It is nearly the whole difference: the filtered alignments hold 77.7% of the
+  annotated positions, from 71% (the two proximal intergenic classes) to 85% (cds). U_T falls by
+  the same share, to 77.6%.
+- **The constant.** `k_sites` = 2.5433e-8 against `k` = 2.5534e-8 (0.4% lower). Each is 1.34e-8
+  divided by the mean relative mutability of what it is taken over: 0.5269 for the filtered
+  positions of the eight regions, 0.5248 for all ten regions of the genome. The mean rate over the
+  eight regions is therefore 1.34e-8 here and 1.3429e-8 in U_T across the whole genome (0.2% lower).
+- **Which trinucleotides the filtered positions hold.** The mean relative mutability of a region
+  changes by less than 1% in six regions. It is 3.4% lower in utr5 (1.028 against 1.065) and 1.4%
+  higher in intronsAR (0.545 against 0.537). Together with the constant, the mutation rate of a
+  region is between 3.8% lower (utr5) and 1.0% higher (intronsAR).
+- **U_obs falls a little less than U_T** (to 78.7% against 77.6%), because the regions with the
+  highest constraint kept more of their length: cds kept 85% and distalIG 75%. The share of U_obs in
+  cds rises from 11.8% to 12.6%; the share in the genic non-coding regions is 69.0% (68.7%).
+
+Other numbers of the run, chromosomes 1-22:
+
+- Blocks: 23.7 million. Mean length 46 to 66 bases outside cds and 157 in cds. The two bases at the
+  ends of each block have no window of their own: 3.0% to 4.4% of the bases outside cds, 1.3% in cds.
+- Positions held twice: intronsAR counts 21,584,774 bases again (5.4% of its 401,295,292 distinct
+  positions; 1.9% to 12.1% depending on the chromosome), cds 688 bases, the other six regions none.
+
+Figures: `results/figures/proportions_by_region_sitesin_trinucmodel.png` and
+`mutrate_by_region_sitesin_trinucmodel.png`, from the two notebook copies.
 
 Done when: `pytest` passes, both methods run, the comparison is written, and the documents say what
 each one computes.

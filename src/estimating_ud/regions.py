@@ -8,6 +8,7 @@ The data layout is unchanged from the script generation of the pipeline:
     <data_root>/<region>/chrm<chr>/human_seq.fa        concatenated Human sequence
     <data_root>/<region>/chrm<chr>/sm_output/<fit>_lh.pickle
     <data_root>/human_triplets/chrm<chr>.csv           trinucleotide counts per region, from the genome
+    <data_root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv   the same counts on the blocks of the filtered alignments
     <data_root>/<region>/quality_aligned_chrm<chr>/    sp_score-filtered alignment and its fit (ud quality)
 
 ``utr5``, ``utr3`` and ``introns`` are located by coordinates (``ud genic-coords``, see
@@ -125,6 +126,22 @@ def human_seq_fasta(data_root: Path, region: str, chrm: str) -> Path:
 def human_triplets_csv(data_root: Path, chrm: str) -> Path:
     """Trinucleotide counts of every region of one chromosome, counted on the Human genome (``ud human-triplets``)."""
     return Path(data_root) / "human_triplets" / f"chrm{chrm}.csv"
+
+
+def human_triplets_sitesin_trinucmodel_csv(data_root: Path, chrm: str) -> Path:
+    """Trinucleotide counts of the eight regions of one chromosome, counted on the blocks of the filtered
+    alignments (``ud triplets-sitesin-trinucmodel``)."""
+    return Path(data_root) / "human_triplets_sitesin_trinucmodel" / f"chrm{chrm}.csv"
+
+
+def read_alnstat(path: Path) -> int:
+    """The length written by :func:`write_alnstat`."""
+    text = Path(path).read_text().strip()
+    prefix = "alignment length: "
+    if not text.startswith(prefix) or not text[len(prefix):].isdigit():
+        msg = f"{path} does not hold 'alignment length: <number>': {text!r}"
+        raise ValueError(msg)
+    return int(text[len(prefix):])
 
 
 def fit_pickle(data_root: Path, region: str, chrm: str, submodel: str) -> Path:

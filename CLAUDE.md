@@ -28,6 +28,10 @@ filtering or model-fitting logic.
     `$DATA/intergenic_coordinates/`, replacing what is there.
   - `oman_model.py`: the Oman et al. 2022 trinucleotide mutability model (64 rates), read by
     `stages/mutability.py`.
+  - `blocks_sitesin_trinucmodel.py`: finds, in the raw fragments, the blocks that make up the
+    filtered trinucleotide alignments, places them on the genome and checks them against
+    `trinucleotide_filtered.fa`; `stages/triplets_sitesin_trinucmodel.py` counts their Human
+    trinucleotides (`docs/human_seqtodo_plan.md`, chunk 6).
   - `config.py`: `data_root()` from `DATA_HUMCHIMPORANGOR114`, falling back to `<repo>/.env`
     (gitignored; `.env.example` is the template) so notebooks work however the kernel was started;
     `results_dir()` resolved from the repo (override with `ESTIMATING_UD_RESULTS`), never from the CWD.
@@ -83,6 +87,10 @@ ud constraint                                       # stage 5: both submodels, c
 ud constraint --neutral quality                     # stage 5 against the quality-aligned intergenicAR (trinuc only; after fit-spscore)
 ud mutability                                       # mutation rates, U_T and lengths per region, chr 1-22 (after human-triplets)
 ud uobs                                             # U_obs = constraint (quality neutral) x U_T, chr 1-22
+ud triplets-sitesin-trinucmodel --chrm $chr         # trinucleotide counts of the 8 regions on the filtered trinuc alignment (after stages 1 and 3, trinuc)
+ud mutability --sites sitesin_trinucmodel           # the same five tables for U_T on the sites in the trinucleotide model
+ud uobs --sites sitesin_trinucmodel                 # its U_obs
+ud compare-sites                                    # the two U_T methods side by side (after both ud uobs)
 ud quality <masked-databank|masked-concat|filter-spscore|fit-spscore> --chrm $chr [--window 60 --threshold 0.5]
 ud quality ens-spscore [--window 60 --threshold 0.5]  # chr 1-22 + X, after fit-spscore
 ```
@@ -92,20 +100,33 @@ ud quality ens-spscore [--window 60 --threshold 0.5]  # chr 1-22 + X, after fit-
 label. `human-seq` has no motif-length option and writes the full Human sequence, untruncated.
 The mutation rates no longer read it: `ud mutability` reads the counts of `ud human-triplets`.
 
+There are two U_T, chosen with `--sites` on `ud mutability` and `ud uobs`. `wholegenome` (the
+default, label `_UTwholegenome`) counts every annotated position of ten regions on the Human genome.
+`sitesin_trinucmodel` (label `_sitesin_trinucmodel`) counts only the positions in the filtered
+trinucleotide alignments of the eight regions that have a constraint, and rescales so that those
+positions average 1.34e-8. Neither writes a file of the other. The two are reported together as
+bounds (user's decision, 2026-12-08): `wholegenome` is the upper bound of U_T, since it gives every
+annotated position the constraint measured on the filtered ones, and `sitesin_trinucmodel` the lower
+bound, since it counts only the positions the constraint was measured on. Do not describe either as
+the estimate on its own. Run of 2026-12-08: U_obs 6.32 (upper) and 4.98 (lower).
+
 | Stage | Writes under `$DATA_HUMCHIMPORANGOR114/<region>/chrm<chr>/` |
 | --- | --- |
 | 1-3 | `singlent_filtered.fa` + `_alnstat.txt`, or `trinucleotide_filtered.fa` + `_alnstat.txt` |
 | human-seq | `human_seq.fa` + `human_seq_alnstat.txt` |
 | 4 | `sm_output/singlent_lh.pickle` or `sm_output/trinucleotide_lh.pickle` (`trinucleotide`, not `trinuc`) |
 | human-triplets | `$DATA_HUMCHIMPORANGOR114/human_triplets/chrm<chr>.csv` |
+| triplets-sitesin-trinucmodel | `$DATA_HUMCHIMPORANGOR114/human_triplets_sitesin_trinucmodel/chrm<chr>.csv` |
 | 5 | `results/tables/{singlent,trinuc}_ENS.csv`, `_constraint.csv` and `_constraint_mean_sem.csv`; with `--neutral quality`, the three trinuc tables with `_qualityneutral_window<W>_qualitythreshold<T>` before `.csv` |
 | mutability | `results/tables/`: `mutability_motiflength3_UTwholegenome.csv`, `average_mutrates_motiflength3_mean_sem_UTwholegenome.csv`, `UT_perregion_perchromosome_motiflength3_UTwholegenome.csv`, `UT_perregion_motiflength3_UTwholegenome.csv`, `length_perregion_UTwholegenome.csv` |
 | uobs | `results/tables/Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` (one row: U_obs and the other totals) |
+| mutability, uobs with `--sites sitesin_trinucmodel` | the same eight tables with `_sitesin_trinucmodel` in place of `_UTwholegenome`; the summary has no `sites_constraint_estimate` and no `fraction_of_sites_constraint_estimate` column |
+| compare-sites | `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv` |
 | quality | `nonmasked_alldata_chrm<chr>/`, `singlent_nomasked.fa`, `quality_aligned_chrm<chr>/trinucleotide_filtered_window<W>_qualitythreshold<T>.fa`, `sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle`; `ens-spscore` writes `results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv` |
 
 Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3 and
-`human-seq`: U_T on the sites in the trinucleotide model (`docs/human_seqtodo_plan.md`, chunk 6) reads
-the fragments again to find the blocks of the filtered alignments.
+`human-seq`: `ud triplets-sitesin-trinucmodel` (`docs/human_seqtodo_plan.md`, chunk 6) reads the
+fragments again to find the blocks of the filtered alignments, and aligns every cds gene again.
 
 ### Tables, then notebooks
 
@@ -122,6 +143,11 @@ is `ud mutability`).
 3. `ud uobs` (constraint of the quality-neutral table x U_T, per region and chromosome) ->
    `05_Ud_estimation.ipynb` (`proportions_by_region_UTwholegenome.png`,
    `mutrate_by_region_UTwholegenome.png`).
+4. `ud triplets-sitesin-trinucmodel` -> `ud mutability --sites sitesin_trinucmodel` -> `ud uobs
+   --sites sitesin_trinucmodel` -> `04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
+   `05_Ud_estimation_sitesin_trinucmodel.ipynb` (`proportions_by_region_sitesin_trinucmodel.png`,
+   `mutrate_by_region_sitesin_trinucmodel.png`). The copies differ from notebooks 04 and 05 in the
+   `SITES` value of the first code cell and in the text; change the plotting code in both.
 
 `ud mutability` and `ud uobs` take seconds and read small tables; `ud constraint` loads every fit
 (31.5 GB at its peak in the last run alone; submit `05_ens_constraint_tables.sh`, which asks for 40 GB). Notebooks use the `udenv` kernel,
@@ -139,7 +165,8 @@ Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. Stage 5 
 `05_ens_constraint_tables.sh` (one job, not an array); put `NEUTRAL=quality` in front of
 `scripts/submit.sh` for the quality-neutral tables. To limit stage 3, `human-seq` or
 stage 4 to some regions, pass a repeatable `--region` to the command, or put
-`REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03, 03b and 04. Logs go to
+`REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03, 03b and 04.
+`03d_triplets_sitesin_trinucmodel.sh` is `--array=1-22` (no X, no Y; 8 GB, 2 h). Logs go to
 `logs/<jobname>_<jobid>_<task>.{out,err}` (gitignored). The download wrappers print a mask report
 after each `eti alignments`; a chromosome where almost every fragment lacks `?` was downloaded
 without masking and must be redone (not so for utr5/utr3, whose short pieces mostly contain no
@@ -160,6 +187,17 @@ stage 4 is expected; stage 5 skips Y.
   constraint tables keep X and the values as computed. Change the rule there, not in a notebook.
 - `stages/mutability.py` adds with Python's built-in `sum` in a fixed trinucleotide order; that
   reproduces the committed tables to the last digit. Do not replace it with numpy or pandas sums.
+- `mutability` and `uobs` take the sites as an argument (`mutability.sites_of("wholegenome")`); there
+  is no module-level label. Every table path, count folder and region list comes from it, so `ud
+  uobs --sites X` can only read the U_T of `ud mutability --sites X`. Keep it that way: a label that
+  only renamed the outputs would let one method's U_T be written under the other's name.
+- `ud triplets-sitesin-trinucmodel` writes a table only if its blocks are `trinucleotide_filtered.fa`
+  exactly, in the order of the data store (`os.listdir` order, not sorted), in the three species.
+  It removes the chromosome's earlier table first, so a run that stops leaves none. A cds gene whose
+  Human record is not its annotated coding sequence stops the chromosome. Filtering again (stages 1
+  or 3) means counting again.
+- Comparing mutation rates (about 1e-8) with `numpy.isclose` needs `atol=0`: the default `atol=1e-8`
+  makes any two rates "close".
 - Stage 5 pads the three stop codons into the trinuc cds motif probabilities (1e-12 pseudocount)
   because `GNC_CpG_ss` has no stop states but the intergenicAR matrix does.
 - The `scales["CpG"]` entry in both trinuc models is bound to `omega`, not to the CpG predicate

@@ -95,6 +95,21 @@ def results_option(f):
     )(f)
 
 
+SITES_CHOICES = ("wholegenome", "sitesin_trinucmodel")  # estimating_ud.stages.mutability.SITES, without importing pandas
+
+
+def sites_option(f):
+    return click.option(
+        "--sites",
+        default="wholegenome",
+        show_default=True,
+        type=click.Choice(SITES_CHOICES),
+        help="Positions the trinucleotides were counted on: the whole genome (ud human-triplets, tables "
+        "*_UTwholegenome.csv) or the sites in the trinucleotide model (ud triplets-sitesin-trinucmodel, "
+        "tables *_sitesin_trinucmodel.csv).",
+    )(f)
+
+
 def tables_dir_of(results) -> Path:
     return (Path(results) / "tables") if results else results_dir("tables")
 
@@ -206,6 +221,20 @@ def human_triplets(chrm, data_root):
     click.echo(stage.run(chrm, data_root))
 
 
+@main.command("triplets-sitesin-trinucmodel")
+@chrm_option
+@data_root_option
+def triplets_sitesin_trinucmodel(chrm, data_root):
+    """Trinucleotide counts on the blocks of the filtered alignments, the eight regions with a constraint.
+
+    Reads the raw fragments again and stops, writing nothing, unless their blocks are exactly
+    trinucleotide_filtered.fa. Writes <data root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv.
+    """
+    from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
+
+    click.echo(stage.run(chrm, data_root, report=click.echo))
+
+
 @main.command("fit")
 @chrm_option
 @submodel_option
@@ -273,28 +302,39 @@ def constraint(data_root, submodels, chromosomes, neutral, window, threshold, re
 
 @main.command("mutability")
 @data_root_option
+@sites_option
 @results_option
-def mutability(data_root, results):
-    """Mutation rates, U_T and lengths per region from the ud human-triplets tables, chr 1-22 (writes *_UTwholegenome.csv)."""
+def mutability(data_root, sites, results):
+    """Mutation rates, U_T and lengths per region from the trinucleotide count tables of --sites, chr 1-22."""
     from estimating_ud.stages import mutability as stage
 
-    for path in stage.run(data_root, tables_dir_of(results)):
+    for path in stage.run(data_root, tables_dir_of(results), sites):
         click.echo(path)
 
 
 @main.command("uobs")
+@sites_option
 @window_options
 @results_option
-def uobs(window, threshold, results):
-    """U_obs: constraint (ud constraint --neutral quality) x U_T (ud mutability) per region and chromosome, chr 1-22."""
+def uobs(sites, window, threshold, results):
+    """U_obs: constraint (ud constraint --neutral quality) x U_T (ud mutability --sites) per region and chromosome, chr 1-22."""
     import pandas as pd
 
     from estimating_ud.stages import uobs as stage
 
-    paths = stage.run(tables_dir_of(results), window, threshold)
+    paths = stage.run(tables_dir_of(results), sites, window, threshold)
     for path in paths:
         click.echo(path)
-    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results))['summary'])['Uobs'].iloc[0])!r}")
+    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results), sites)['summary'])['Uobs'].iloc[0])!r}")
+
+
+@main.command("compare-sites")
+@results_option
+def compare_sites(results):
+    """Length, mutation rate, U_T and U_obs per region for both --sites, side by side (after ud uobs for both)."""
+    from estimating_ud.stages import uobs as stage
+
+    click.echo(stage.run_comparison(tables_dir_of(results)))
 
 
 @main.group()

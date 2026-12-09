@@ -21,12 +21,21 @@ numpy.seterr(divide="ignore")
 GUIDE_TREE = "(Human:0.06,Chimpanzee:0.06,Orangutan:0.14)"
 
 
-def cds_app(submodel: str):
+def gene_alignment_app():
+    """The codon alignment of one gene: load, rename, trim the stop codon, align. Nothing is filtered.
+
+    ``ud triplets-sitesin-trinucmodel`` aligns every gene again with this app to find the blocks of
+    the filtered alignment; it must stay the first part of :func:`cds_app`.
+    """
     loader = get_app("load_unaligned", moltype="dna")
     rename = apps.renamer_cds_unaligned()
     trim_stops = get_app("trim_stop_codons")
     codon_align = get_app("progressive_align", "codon", guide_tree=GUIDE_TREE)
-    return loader + rename + trim_stops + codon_align + omit_degenerates(submodel)
+    return loader + rename + trim_stops + codon_align
+
+
+def cds_app(submodel: str):
+    return gene_alignment_app() + omit_degenerates(submodel)
 
 
 def run(chrm: str, submodel: str, data_root: Path) -> Path:

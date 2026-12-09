@@ -55,9 +55,20 @@ ud quality --help                                    # alignment-quality branch
 ud constraint --neutral quality                      # stage 5 against the quality-aligned intergenicAR (trinuc)
 ud mutability                                        # mutation rates, U_T and lengths per region
 ud uobs                                              # U_obs per region and chromosome, and its total
+ud triplets-sitesin-trinucmodel --chrm 22            # trinucleotide counts on the filtered trinucleotide alignments
+ud mutability --sites sitesin_trinucmodel            # mutation rates, U_T and lengths on those positions only
+ud uobs --sites sitesin_trinucmodel                  # their U_obs
+ud compare-sites                                     # the two U_T side by side
 ```
 
-Then run notebooks 02, 04 and 05 for the figures; they compute nothing.
+U_T is computed in two ways. `ud mutability` and `ud uobs` without `--sites` count every annotated
+position of a region on the Human genome (tables ending in `_UTwholegenome`). With `--sites
+sitesin_trinucmodel` they count only the positions in the filtered trinucleotide alignments, the
+ones the constraint is estimated on (tables ending in `_sitesin_trinucmodel`). The first is an
+upper bound for U_T and the second a lower bound; `docs/pipeline_constraint_estimates.md` says why.
+
+Then run notebooks 02, 04 and 05 for the figures, and the `_sitesin_trinucmodel` copies of 04 and
+05 for the second U_T; they compute nothing.
 
 Repeat stages 1 to 4 with `--submodel trinuc`. On the cluster, submit the wrappers from the
 repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. The full order, from download to
