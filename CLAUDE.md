@@ -58,11 +58,14 @@ One micromamba env, `Udenv` (`~/micromamba/envs/Udenv`, Python 3.14), runs every
 downloads. Install: `micromamba create -f environment.yml`, then `pip install --no-deps -r
 requirements-udenv.txt` and `pip install --no-deps -e .`. Pins that matter and why:
 
-- `cogent3==2026.10.22`, `scinexus==2026.9.12`: the newer scinexus breaks `eti alignments`
-  (`ensembl_tui/cli.py:633`). cogent3 declares a newer scinexus; `pip check` complains; expected.
-- `duckdb<2`: duckdb 2.0 removed `fetchone()`, which `eti homologs` uses.
-- `cogent3-h5seqs==0.9.1` while `ensembl_tui==0.7.9` pins 0.7.3: reading the existing `install/`
-  works; writing a new install with 0.9.1 is unverified (fallback in `docs/pipeline_downloaddata.md`).
+- `ensembl_tui==0.7.10`, `cogent3==2026.12.11`, `scinexus==2026.10.26`, `duckdb==2.0.1` move
+  together (upgraded 2026-12-14): 0.7.10 declares `cogent3>=2026.12.11`, `scinexus>=2026.10.26` and
+  `duckdb>=2.0`. The earlier `scinexus==2026.9.12` and `duckdb<2` pins were for 0.7.9 and are gone.
+  0.7.10 adds `eti alignments --strict_masking` (with `--mask_shadow`, a sequence with none of the
+  listed biotypes is masked entirely); no download wrapper passes it.
+- `cogent3-h5seqs==0.9.1` while `ensembl_tui==0.7.10` pins 0.7.3: `pip check` complains; expected.
+  Reading the existing `install/` works; writing a new install with 0.9.1 is unverified
+  (`docs/pipeline_downloaddata.md`).
 - `numba==0.68.1rc2` is the Python 3.14 build; a plain `numba` requirement will not resolve it.
 
 The composable-app machinery is `scinexus` (`from scinexus.composable import define_app`);
@@ -91,6 +94,8 @@ ud triplets-sitesin-trinucmodel --chrm $chr         # trinucleotide counts of th
 ud mutability --sites sitesin_trinucmodel           # the same five tables for U_T on the sites in the trinucleotide model
 ud uobs --sites sitesin_trinucmodel                 # its U_obs
 ud compare-sites                                    # the two U_T methods side by side (after both ud uobs)
+ud methylation-windows --chrm 22 [--window 10000]  # sperm CpG methylation per window (--window repeatable), from $DATA/GSE222340_RAW.tar (docs/methylation_data.md)
+ud methylation-windows --chrm 22 --window 1 --cpg-windows-only  # the individual CpG sites: only the windows that list a CpG, no per-sample table
 ud quality <masked-databank|masked-concat|filter-spscore|fit-spscore> --chrm $chr [--window 60 --threshold 0.5]
 ud quality ens-spscore [--window 60 --threshold 0.5]  # chr 1-22 + X, after fit-spscore
 ```
@@ -122,6 +127,7 @@ the estimate on its own. Run of 2026-12-08: U_obs 6.32 (upper) and 4.98 (lower).
 | uobs | `results/tables/Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` (one row: U_obs and the other totals) |
 | mutability, uobs with `--sites sitesin_trinucmodel` | the same eight tables with `_sitesin_trinucmodel` in place of `_UTwholegenome`; the summary has no `sites_constraint_estimate` and no `fraction_of_sites_constraint_estimate` column |
 | compare-sites | `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv` |
+| methylation-windows | `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/chrm<chr>_window<W>_{persample,mean,samples}.csv`; with `--cpg-windows-only`, `chrm<chr>_window<W>_{mean_cpgwindows,samples}.csv` |
 | quality | `nonmasked_alldata_chrm<chr>/`, `singlent_nomasked.fa`, `quality_aligned_chrm<chr>/trinucleotide_filtered_window<W>_qualitythreshold<T>.fa`, `sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle`; `ens-spscore` writes `results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv` |
 
 Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3 and
@@ -159,6 +165,17 @@ and are written by nothing any more: `mutability_motiflength3.csv`,
 `average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv`,
 `length_perregion.csv` and `Uobs_qualityneutral_window60_qualitythreshold0.5.csv`.
 
+`06_methylation_windows.ipynb` plots the mean tables of `ud methylation-windows` and the two files of
+the paper (figures in `results/figures/methylation_data/`). It is the one notebook that reads its
+tables from the data store, not from `results/tables/` (user's decision, 2026-12-09). A group of
+samples gets the plain mean of the samples' weighted averages, only where every sample has reads,
+as in the paper's tables; do not weight the samples by their reads (user's decision, 2026-12-09).
+The positions of the methylation files are on T2T-CHM13, not GRCh38 (`docs/methylation_data.md`).
+Its density figures draw three lines (user's decisions, 2026-12-11): the CpG sites with at least
+5 reads in every one of the 20 samples (`mean_cpgwindows` tables of windows of 1, `min_reads`
+column), the 100 b windows and the 1 kb windows. The paper's 100 kb and 10 kb files are not in
+them, and 10 b windows are not computed.
+
 ### SLURM
 
 Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. Stage 5 is
@@ -166,7 +183,9 @@ Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. Stage 5 
 `scripts/submit.sh` for the quality-neutral tables. To limit stage 3, `human-seq` or
 stage 4 to some regions, pass a repeatable `--region` to the command, or put
 `REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03, 03b and 04.
-`03d_triplets_sitesin_trinucmodel.sh` is `--array=1-22` (no X, no Y; 8 GB, 2 h). Logs go to
+`03d_triplets_sitesin_trinucmodel.sh` is `--array=1-22` (no X, no Y; 8 GB, 2 h).
+`06_methylation_windows.sh` is `--array=1-24` (8 GB, 1 h; four window sizes, or `WINDOWS="..."`; 100 b
+windows and the sites, `WINDOWS="1" CPG_WINDOWS_ONLY=1`, need `--mem=32G` after the wrapper's name). Logs go to
 `logs/<jobname>_<jobid>_<task>.{out,err}` (gitignored). The download wrappers print a mask report
 after each `eti alignments`; a chromosome where almost every fragment lacks `?` was downloaded
 without masking and must be redone (not so for utr5/utr3, whose short pieces mostly contain no

@@ -1,9 +1,11 @@
 # data folder
 *.pickle
 *.csv
-# CSV tables are tracked only under results/tables/ (and the archived output_data/ folders)
-!results/tables/**/*.csv
+# CSV tables are tracked only under the archived output_data/ folders
 !**/output_data/**/*.csv
+
+# results (tables and figures)
+results/
 
 # SLURM logs
 logs/

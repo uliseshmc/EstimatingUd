@@ -10,12 +10,18 @@ The data layout is unchanged from the script generation of the pipeline:
     <data_root>/human_triplets/chrm<chr>.csv           trinucleotide counts per region, from the genome
     <data_root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv   the same counts on the blocks of the filtered alignments
     <data_root>/<region>/quality_aligned_chrm<chr>/    sp_score-filtered alignment and its fit (ud quality)
+    <data_root>/GSE222340_RAW.tar                      sperm CpG methylation, 20 samples (docs/methylation_data.md)
+    <data_root>/methylation_coordinates/               its tables per genomic window (ud methylation-windows)
 
 ``utr5``, ``utr3`` and ``introns`` are located by coordinates (``ud genic-coords``, see
 :mod:`estimating_ud.genic_coords`) and extracted with ``eti alignments --ref_coords``, so their raw
 fragments are named ``homo_sapiens-<chr>-<start>-<stop>[-<i>].fa``. Until 2026-11 the folder
 ``introns/alldata_chrm<chr>`` held one fragment per gene (``ENSG...fa``) from which three classes
 were cut at the first and last masked position; :func:`check_coordinate_named` refuses that layout.
+
+``intronsAR`` is extracted from the merged gene spans of the same tables since 2026-12 (before, one
+fragment per gene, so a position in two overlapping genes was held twice); the per-gene layout is
+refused for it too.
 """
 
 from __future__ import annotations
@@ -47,6 +53,9 @@ REGIONS = [
 ]
 # regions whose location comes from the genic_coordinates tables (ud genic-coords)
 GENIC_REGIONS = ["utr5", "utr3", "introns"]
+# regions whose raw fragments must be named by coordinates: the three above, and intronsAR, which is
+# extracted from the merged gene spans (genes_merged table) with everything but the focal repeats masked
+COORDINATE_NAMED_REGIONS = [*GENIC_REGIONS, "intronsAR"]
 NONCDS_REGIONS = ["intergenicAR", "intronsAR", "distalIG", "proximal5IG", "proximal3IG", *GENIC_REGIONS]
 # every region whose constraint is measured against intergenicAR
 CONSTRAINT_REGIONS = [r for r in REGIONS if r != "intergenicAR"]
@@ -89,19 +98,21 @@ _COORDINATE_NAMED = re.compile(r"^[A-Za-z_]+-[^-]+-\d+-\d+(-\d+)?$")
 
 
 def check_coordinate_named(folder: Path, region: str) -> None:
-    """Refuse a raw folder of a coordinate-defined region that holds fragments named any other way.
+    """Refuse a raw folder of a region extracted by coordinates that holds fragments named any other way.
 
     ``eti alignments --ref_coords`` names its output ``<species>-<chr>-<start>-<stop>[-<i>].fa``.
     A file such as ``ENSG00000100345.fa`` in ``introns/alldata_chrm<chr>`` is the earlier per-gene
-    download, where coding sequence and repeats were masked but UTR exons were not.
+    download, where coding sequence and repeats were masked but UTR exons were not. In
+    ``intronsAR/alldata_chrm<chr>`` it is the per-gene download that held the positions of
+    overlapping genes more than once.
     """
-    if region not in GENIC_REGIONS:
+    if region not in COORDINATE_NAMED_REGIONS:
         return
     for path in sorted(Path(folder).glob("*.fa")):
         if not _COORDINATE_NAMED.match(path.stem):
             msg = (
                 f"{folder} holds fragments that are not named by coordinates (for example {path.name}). "
-                f"It looks like the per-gene download used before the {region!r} region was defined by "
+                f"It looks like the per-gene download used before the {region!r} region was extracted by "
                 f"coordinates; extract it again with scripts/download/{region}.sh before filtering."
             )
             raise ValueError(msg)
@@ -132,6 +143,33 @@ def human_triplets_sitesin_trinucmodel_csv(data_root: Path, chrm: str) -> Path:
     """Trinucleotide counts of the eight regions of one chromosome, counted on the blocks of the filtered
     alignments (``ud triplets-sitesin-trinucmodel``)."""
     return Path(data_root) / "human_triplets_sitesin_trinucmodel" / f"chrm{chrm}.csv"
+
+
+METHYLATION_ARCHIVE = "GSE222340_RAW.tar"
+METHYLATION_TABLES = ("persample", "mean", "samples")
+# written in their place by ``ud methylation-windows --cpg-windows-only``
+METHYLATION_CPG_TABLES = ("mean_cpgwindows", "samples")
+
+
+def methylation_archive(data_root: Path) -> Path:
+    """The tar of the 20 sperm methylation samples of GEO series GSE222340 (docs/methylation_data.md)."""
+    return Path(data_root) / METHYLATION_ARCHIVE
+
+
+def methylation_dir(data_root: Path) -> Path:
+    return Path(data_root) / "methylation_coordinates"
+
+
+def methylation_table(data_root: Path, chrm: str, window: int, table: str) -> Path:
+    """One of the tables of ``ud methylation-windows``: ``persample``, ``mean`` or ``samples``.
+
+    Or ``mean_cpgwindows``, the mean table of the windows that list a CpG (``--cpg-windows-only``).
+    """
+    known = (*METHYLATION_TABLES, *METHYLATION_CPG_TABLES)
+    if table not in known:
+        msg = f"table must be one of {tuple(dict.fromkeys(known))}, got {table!r}"
+        raise ValueError(msg)
+    return methylation_dir(data_root) / f"chrm{chrm}_window{window}_{table}.csv"
 
 
 def read_alnstat(path: Path) -> int:

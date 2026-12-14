@@ -34,13 +34,14 @@ def test_coordinate_named_fragments_are_accepted(tmp_path):
     regions.check_coordinate_named(folder, "utr5")
 
 
-def test_gene_named_fragments_are_refused_for_genic_regions_only(tmp_path):
+def test_gene_named_fragments_are_refused_for_coordinate_named_regions_only(tmp_path):
     folder = tmp_path / "raw"
     folder.mkdir()
     (folder / "homo_sapiens-22-100-150.fa").write_text(">x\nA\n")
     (folder / "ENSG00000100345.fa").write_text(">x\nA\n")
-    for name in regions.GENIC_REGIONS:
+    assert regions.COORDINATE_NAMED_REGIONS == ["utr5", "utr3", "introns", "intronsAR"]
+    for name in regions.COORDINATE_NAMED_REGIONS:
         with pytest.raises(ValueError, match="ENSG00000100345.fa"):
             regions.check_coordinate_named(folder, name)
-    regions.check_coordinate_named(folder, "intronsAR")  # per-gene names are right for the other regions
+    regions.check_coordinate_named(folder, "distalIG")  # the other regions are not checked
     regions.check_coordinate_named(tmp_path / "missing", "introns")  # nothing to refuse

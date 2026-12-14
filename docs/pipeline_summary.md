@@ -77,7 +77,7 @@ inside a protein-coding gene span. In gaps shorter than 6 kb there is no distal 
 ## 5. Step by step
 
 Everything runs per chromosome (1 to 22, X, Y) as SLURM array jobs on Puma, in one micromamba environment (`Udenv`,
-Python 3.14, cogent3 2026.10.22). The alignments are terabytes and live outside the repository; every command finds
+Python 3.14, cogent3 2026.12.11). The alignments are terabytes and live outside the repository; every command finds
 them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` file).
 
 | Step | Command or notebook | What it does | Output | SLURM wrapper (memory / time requested) |

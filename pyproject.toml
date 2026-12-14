@@ -10,13 +10,13 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 # Runtime dependencies of the package itself (what src/estimating_ud imports).
-# scinexus is held at 2026.9.12 although cogent3 2026.10.22 declares >=2026.10.2: the newer
-# scinexus breaks `eti alignments` (ensembl_tui 0.7.9, cli.py:633, `alignments[0]` becomes a
-# source_proxy). Every cogent3 name imported from scinexus resolves in 2026.9.12 and the
-# whole pipeline was checked under this pairing. pip will print a resolver warning: expected.
+# cogent3 and scinexus are the versions ensembl_tui 0.7.10 needs (cogent3>=2026.12.11, for the
+# strict_masking argument of with_masked_annotations; scinexus>=2026.10.26). Checked under this
+# pairing on 2026-12-14: the test suite, and two stage 4 pickles written with cogent3 2026.10.22
+# (utr5, chromosome 22, both submodels), which load with the same likelihood and parameters.
 dependencies = [
-    "cogent3==2026.10.22",
-    "scinexus==2026.9.12",
+    "cogent3==2026.12.11",
+    "scinexus==2026.10.26",
     "numpy<2.6",
     "numba==0.68.1rc2",     # the only numba supporting Python 3.14 at the time; cogent3 allows pre-releases
     "pandas>=3",
@@ -30,8 +30,8 @@ dependencies = [
 # cogent3-h5seqs==0.7.3 while Udenv runs 0.9.1 (which reads the existing install/ fine).
 # Install with `pip install --no-deps` from requirements-udenv.txt; see docs/pipeline_downloaddata.md.
 download = [
-    "ensembl_tui==0.7.9",
-    "duckdb<2",             # duckdb 2.0 removed Relation.fetchone(), which ensembl_tui 0.7.9 calls
+    "ensembl_tui==0.7.10",
+    "duckdb>=2",            # declared by ensembl_tui 0.7.10, which no longer calls Relation.fetchone()
 ]
 dev = ["pytest>=8", "ipykernel", "nbstripout"]
 

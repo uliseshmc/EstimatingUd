@@ -3,7 +3,7 @@
 ## The environment
 
 Everything, downloads included, runs in one micromamba environment named `Udenv`
-(Python 3.14, cogent3 2026.10.22, ensembl_tui 0.7.9). From the repo root:
+(Python 3.14, cogent3 2026.12.11, ensembl_tui 0.7.10). From the repo root:
 
 ```
 micromamba create -f environment.yml
@@ -14,19 +14,21 @@ python -m ipykernel install --user --name Udenv
 ```
 
 `requirements-udenv.txt` is the exact `pip freeze` of the working environment. It is
-installed with `--no-deps` because two of its pins are ones pip's resolver would refuse:
+installed with `--no-deps` because one of its pins is one pip's resolver would refuse:
 
-- `scinexus==2026.9.12` although cogent3 2026.10.22 asks for 2026.10.2 or newer. The newer
-  scinexus breaks `eti alignments` (`ensembl_tui/cli.py:633`, the app output becomes a
-  `source_proxy`). Every scinexus name cogent3 imports exists in 2026.9.12 and the whole
-  pipeline was checked under this pairing.
-- `cogent3-h5seqs==0.9.1` although ensembl_tui 0.7.9 pins 0.7.3. Reading the existing
+- `cogent3-h5seqs==0.9.1` although ensembl_tui 0.7.10 pins 0.7.3. Reading the existing
   `install/` (built with 0.7.3) works with 0.9.1. Writing a fresh install with 0.9.1 has
-  not been verified; if `eti install` fails, fall back to
-  `pip install "cogent3-h5seqs==0.7.3" "cogent3==2026.9.10"`.
-- `duckdb<2`: duckdb 2.0 removed `Relation.fetchone()`, which `eti homologs` calls.
+  not been verified. If `eti install` fails, the version ensembl_tui declares is
+  `cogent3-h5seqs==0.7.3`; that has not been tried with cogent3 2026.12.11 either.
 
-`pip check` reports both version conflicts. That is expected.
+`pip check` reports that conflict. That is expected.
+
+`ensembl_tui`, `cogent3`, `scinexus` and `duckdb` move together. ensembl_tui 0.7.10 (installed
+2026-12-14) declares `cogent3>=2026.12.11`, `scinexus>=2026.10.26` and `duckdb>=2.0`; the
+environment has cogent3 2026.12.11, scinexus 2026.10.26 and duckdb 2.0.1. The pins
+`scinexus==2026.9.12` and `duckdb<2` that ensembl_tui 0.7.9 needed are no longer used. 0.7.10
+adds `eti alignments --strict_masking`: with `--mask_shadow`, a sequence that has none of the
+listed biotypes is masked entirely. The download wrappers do not pass it.
 
 Tell the pipeline where the alignments are, once. Copy `.env.example` to `.env` in the repo
 root and set the path there:

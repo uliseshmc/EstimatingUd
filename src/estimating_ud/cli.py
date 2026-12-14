@@ -221,6 +221,37 @@ def human_triplets(chrm, data_root):
     click.echo(stage.run(chrm, data_root))
 
 
+@main.command("methylation-windows")
+@chrm_option
+@click.option(
+    "--window",
+    "windows",
+    multiple=True,
+    default=(10_000,),
+    show_default=True,
+    type=click.IntRange(min=1),
+    help="Window size in bp; repeatable, the archive is read once for all of them.",
+)
+@click.option(
+    "--cpg-windows-only",
+    is_flag=True,
+    help="For small windows, and --window 1 for the individual CpG sites: write only the windows where a "
+    "sample lists a CpG, as the mean_cpgwindows table (with min_reads), and no per-sample table.",
+)
+@data_root_option
+def methylation_windows(chrm, windows, cpg_windows_only, data_root):
+    """Weighted average sperm CpG methylation per genomic window: per sample, and the plain mean of the samples.
+
+    Reads <data root>/GSE222340_RAW.tar (docs/methylation_data.md) and writes three tables to
+    <data root>/methylation_coordinates/. Positions are those of the files, not GRCh38.
+    """
+    from estimating_ud.stages import methylation_windows as stage
+
+    paths = stage.run(chrm, data_root, window=windows, report=click.echo, cpg_windows_only=cpg_windows_only)
+    for path in paths:
+        click.echo(path)
+
+
 @main.command("triplets-sitesin-trinucmodel")
 @chrm_option
 @data_root_option
