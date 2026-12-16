@@ -65,13 +65,16 @@ U_d = sum over regions r of  C_r * U_T,r
 | `cds` | Protein-coding sequence | One-to-one orthologous coding sequences (`eti homologs`), codon-aligned by the pipeline |
 | `utr5`, `utr3` | 5' and 3' untranslated regions | Exons of each protein-coding gene's canonical transcript outside its coding sequence, 5' or 3' by gene strand (`ud genic-coords`); repeats masked |
 | `introns` | Introns of protein-coding genes | Merged protein-coding gene spans with every exon and all repeats masked (`ud genic-coords`) |
-| `intronsAR` | Ancestral repeats inside genes | Gene spans with everything except ancestral repeats masked |
-| `intergenicAR` | Ancestral repeats between genes: **the neutral reference** | All sequence outside protein-coding gene spans (`ud intergenic-coords`), everything except ancestral repeats masked |
-| `proximal5IG`, `proximal3IG` | Intergenic sequence within 3 kb upstream (5') or downstream (3') of a protein-coding gene, by gene strand | `ud intergenic-coords`, repeats masked |
-| `distalIG` | The rest of the intergenic sequence | `ud intergenic-coords`, repeats masked |
+| `intronsAR` | Ancestral repeats inside genes | Gene spans with everything except ancestral repeats masked; a sequence with no ancestral repeat is masked whole |
+| `intergenicAR` | Ancestral repeats between genes: **the neutral reference** | All sequence outside protein-coding gene spans (`ud intergenic-coords`), everything except ancestral repeats masked; a sequence with no ancestral repeat is masked whole |
+| `proximal5IG`, `proximal3IG` | Intergenic sequence within 3 kb upstream (5') or downstream (3') of a protein-coding gene, by gene strand | `ud intergenic-coords`, RNA genes and repeats masked |
+| `distalIG` | The rest of the intergenic sequence | `ud intergenic-coords`, RNA genes and repeats masked |
 
 Genic means protein-coding: non-coding genes (lncRNA, pseudogenes, small RNAs) count as intergenic unless they lie
-inside a protein-coding gene span. In gaps shorter than 6 kb there is no distal sequence; the rules are in
+inside a protein-coding gene span. Since the extraction of 2026-12-14 the RNA genes (lncRNA and the small RNAs, whole
+genes with their introns) are masked out of the proximal and distal intergenic regions in each species; pseudogenes are
+not, and the RNA genes inside protein-coding genes stay in `introns`. The filtered alignments, fits and tables had not
+been made again from that extraction on 2026-12-15 (`docs/pipeline_downloaddata.md`, "The extraction of 2026-12-14"). In gaps shorter than 6 kb there is no distal sequence; the rules are in
 `docs/pipeline_downloaddata.md`.
 
 ## 5. Step by step
@@ -86,12 +89,12 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | Coordinates | `ud genic-coords`, `ud intergenic-coords` | UTR, gene-span, intergenic, proximal and distal coordinates | `genic_coordinates/*.tsv`, `intergenic_coordinates/*.tsv` | run by hand |
 | Region sampling | `eti homologs`, `eti alignments` | One folder of raw fragments per region and chromosome | `<region>/alldata_chrm<chr>/` | `scripts/download/*.sh` (16 GB / 2 days) |
 | Stage 1 | `ud align-cds` | Rename species, trim stop codons, codon-align, drop gapped or masked positions | `cds/chrm<chr>/*_filtered.fa` | `01_align_cds.sh` (4 GB / 4 h) |
-| Stage 3 | `ud filter-noncds` | Rename and filter the eight non-cds regions (there is no stage 2) | `<region>/chrm<chr>/*_filtered.fa` | `03_filter_noncds.sh` (8 GB / 8 h) |
-| Human sequence | `ud human-seq` | Human sequence alone, all nine regions | `human_seq.fa` | `03b_human_seq.sh` (14 GB / 8 h) |
-| Stage 4 | `ud fit` | Fit the substitution models | `sm_output/*_lh.pickle` | `04_fit.sh` (40 GB / 8 h) |
+| Stage 3 | `ud filter-noncds` | Rename and filter the nine non-cds regions, `intergenic_RNA` included since 2026-12-16 (there is no stage 2): since 2026-12-15 nothing is kept within 6 columns of a gap (`--gap-flank`), and gapped or masked positions are dropped | `<region>/chrm<chr>/*_filtered_gapflank_6bpomitted.fa`, its `_alnstat` and `_stretches` files | `03_filter_noncds.sh` (8 GB / 8 h) |
+| Human sequence | `ud human-seq` | Human sequence alone, every region of `regions.REGIONS` | `human_seq.fa` | `03b_human_seq.sh` (14 GB / 8 h) |
+| Stage 4 | `ud fit` | Fit the substitution models | `sm_output/*_lh_gapflank_6bpomitted.pickle`; cds `sm_output/*_lh.pickle` | `04_fit.sh` (40 GB / 8 h) |
 | Human trinucleotides | `ud human-triplets` | Trinucleotide counts of ten regions on the Human genome | `human_triplets/chrm<chr>.csv` | `03c_human_triplets.sh` |
-| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X; mean and SEM of the constraint over chromosomes 1 to 22, a negative value counted as 0 | `results/tables/*_ENS.csv`, `*_constraint.csv`, `*_constraint_mean_sem.csv` | `05_ens_constraint_tables.sh` (40 GB / 4 h, single job) |
-| Stage 5, quality neutral | `ud constraint --neutral quality` | The same for the trinucleotide model against the quality-aligned intergenicAR | the three `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` | `NEUTRAL=quality` with `05_ens_constraint_tables.sh` |
+| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X; mean and SEM of the constraint over chromosomes 1 to 22, a negative value counted as 0 | `results/tables/*_ENS_gapflank_6bpomitted.csv`, `*_constraint_gapflank_6bpomitted.csv`, `*_constraint_mean_sem_gapflank_6bpomitted.csv` | `05_ens_constraint_tables.sh` (40 GB / 4 h, single job) |
+| Stage 5, quality neutral (no longer used since 2026-12-15) | `ud constraint --neutral quality` | The same for the trinucleotide model against the quality-aligned intergenicAR | the three `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` | `NEUTRAL=quality` with `05_ens_constraint_tables.sh` |
 | Mutability | `ud mutability` | Trinucleotide mutability, rescaling, mutation rate, U_T and length per region, chromosomes 1 to 22 | the five `*_UTwholegenome.csv` tables of `stages/mutability.py` | run by hand (seconds) |
 | U_obs | `ud uobs` | C times U_T per region and chromosome, summed | `Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` | run by hand (seconds) |
 | Trinucleotides on the filtered alignments | `ud triplets-sitesin-trinucmodel` | Trinucleotide counts of the eight regions on the positions of the filtered trinucleotide alignments, chromosomes 1 to 22 | `human_triplets_sitesin_trinucmodel/chrm<chr>.csv` | `03d_triplets_sitesin_trinucmodel.sh` (8 GB / 2 h) |
@@ -108,9 +111,16 @@ omega, the relative rate of amino-acid-changing substitutions (`GNC_CpG_ss`). Bo
 There is also a **side branch** (`ud quality`, documented in `docs/pipeline_qualityaligned.md`). It asks
 whether badly aligned stretches inflate the neutral reference: raw `intergenicAR` fragments are cut into 60-column
 windows, windows with a low sum-of-pairs alignment score are discarded, the trinucleotide model is refitted, and its
-ENS is compared with the stage 4 fit. Since 2026-12-08 that fit is the neutral reference of the constraint behind
-U_obs (`ud constraint --neutral quality`); it does not enter the values of section 6. In the run of 2026-12-01 the filter kept 99.4%
-of the intergenicAR alignment and lowered its Human-branch ENS by 1.6% on average.
+ENS is compared with the stage 4 fit. From 2026-12-08 that fit was the neutral reference of the constraint behind
+U_obs (`ud constraint --neutral quality`); it does not enter the values of section 6. On 2026-12-15 the user decided
+not to use it any more: the constraint and U_obs are to be measured against the stage 4 intergenicAR fit, for both
+models. Notebook 02 reads the tables of `ud constraint` since 2026-12-15; `ud uobs` still reads the quality-neutral
+table until the code is changed (`docs/todo.md`). Its place is taken by the gap flank of stage 3: since 2026-12-15
+every non-cds region, intergenicAR included, loses the 6 columns on each side of every gap before it is fitted
+(`docs/pipeline_filtering.md`), so the regions and the neutral reference go through the same filter. Stages 3 to 5
+had not been run with it on that day, and U_T and U_obs do not follow it yet (`docs/todo.md`).
+In the run of 2026-12-01 the filter kept 99.4% of the intergenicAR alignment and lowered its Human-branch ENS by
+1.6% on average.
 
 ## 6. Current output
 
@@ -120,6 +130,11 @@ intergenicAR fit, as computed). They have not been redone. The tables of the met
 2026-12-08 are `results/tables/Uobs_perregion_UTwholegenome.csv` and `Uobs_summary_UTwholegenome.csv`
 (`ud uobs`): U_T across the whole genome, chromosomes 1-22, constraint against the quality-aligned
 intergenicAR with a negative value counted as 0. Their U_obs is 6.32, with U_T = 49.32 over 1.836 Gb.
+
+Note of 2026-12-15: the quality-aligned intergenicAR is no longer to be the neutral reference (user's decision),
+so neither the 6.32 nor the 4.98 of the lower bound, below, is the current estimate. The tables of `ud uobs`
+have not been written again against the stage 4 fit (`docs/todo.md`, first entry of "Analysis decisions still
+open").
 
 A second U_T, on the positions of the filtered trinucleotide alignments only (`--sites
 sitesin_trinucmodel`, `docs/pipeline_constraint_estimates.md`), is computed beside it. The two are
@@ -161,10 +176,12 @@ Open items recorded in `docs/todo.md`:
    regardless of its length; `ud constraint` averages constraint the same way.
 3. **The quality-filtered neutral reference** is used for the trinucleotide constraint behind U_obs
    (`ud constraint --neutral quality`, since 2026-12-08) but not for the single-nucleotide model, which has no
-   fit of the filtered alignment. Section 6 predates it.
+   fit of the filtered alignment. Section 6 predates it. Since 2026-12-15 it is no longer to be used for either
+   model (user's decision); the code and the tables have not followed (`docs/todo.md`).
 4. **Sequence lost in filtering.** Chromosomes 7 and 19 keep the least sequence after stage 3 in every class;
    fragments holding more than one Human record (duplicated alignment blocks, about 1% of the intron sequence)
-   are dropped; 0.17% of the aligned gene-region positions are missing from the `introns` extraction.
+   are dropped; 0.17% of the aligned gene-region positions are missing from the `introns` extraction (on
+   chromosome 22 one gene region that `eti` fails to build; item closed 2026-12-15, the sequence is still missing).
 5. **Chromosome Y** has no filtered alignment in the classes defined by coordinates and is not used downstream.
 6. **Negative constraint.** intronsAR is slightly negative on chr8 (-0.018) and chr16 (-0.0002), and more so against
    the quality-aligned reference (-0.034 and -0.018). Since 2026-12-08 a negative value counts as 0, per region and

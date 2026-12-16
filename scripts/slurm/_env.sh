@@ -33,4 +33,13 @@ REGION_ARGS=()
 for region in ${REGIONS:-}; do
     REGION_ARGS+=(--region "$region")
 done
-echo "$(date '+%F %T') host=$(hostname) env=Udenv chromosome=$CHROMOSOME data_root=$DATA_HUMCHIMPORANGOR114 regions=${REGIONS:-all}"
+# Optional gap flank of stage 3 for the wrappers 03, 04 and 05 (alignment columns removed on each
+# side of every gap of a non-cds fragment), e.g.
+#     GAP_FLANK=10 scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+# Unset or empty means the default of ud (6). Use the same value for the three wrappers: it names
+# the files each one reads and writes. Use as ${GAP_FLANK_ARGS[@]+"${GAP_FLANK_ARGS[@]}"}.
+GAP_FLANK_ARGS=()
+if [ -n "${GAP_FLANK:-}" ]; then
+    GAP_FLANK_ARGS=(--gap-flank "$GAP_FLANK")
+fi
+echo "$(date '+%F %T') host=$(hostname) env=Udenv chromosome=$CHROMOSOME data_root=$DATA_HUMCHIMPORANGOR114 regions=${REGIONS:-all} gap_flank=${GAP_FLANK:-default}"

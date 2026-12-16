@@ -46,13 +46,14 @@ ud --help
 ud align-cds      --chrm 22 --submodel singlent      # stage 1 (cds only)
 ud genic-coords                                      # utr5/utr3/gene-span tables, before their download
 ud intergenic-coords                                 # intergenic/proximal/distal tables, before their download
-ud filter-noncds  --chrm 22 --submodel singlent      # stage 3 (there is no stage 2)
+ud rna-coords                                        # intergenic RNA gene tables (introns and exons), after intergenic-coords (not yet a region of the pipeline)
+ud filter-noncds  --chrm 22 --submodel singlent      # stage 3 (there is no stage 2); nothing kept within --gap-flank (6) columns of a gap
 ud human-seq      --chrm 22                          # Human sequence per region
 ud human-triplets --chrm 22                          # trinucleotide counts per region on the Human genome
 ud fit            --chrm 22 --submodel singlent      # stage 4
-ud constraint                                        # stage 5: ENS, constraint and mean/SEM tables in results/tables/
-ud quality --help                                    # alignment-quality branch
-ud constraint --neutral quality                      # stage 5 against the quality-aligned intergenicAR (trinuc)
+ud constraint                                        # stage 5: ENS, constraint and mean/SEM tables in results/tables/ (*_gapflank_6bpomitted.csv)
+ud quality --help                                    # alignment-quality branch (no longer the neutral reference since 2026-12-15)
+ud constraint --neutral quality                      # stage 5 against the quality-aligned intergenicAR (trinuc); no longer used
 ud mutability                                        # mutation rates, U_T and lengths per region
 ud uobs                                              # U_obs per region and chromosome, and its total
 ud triplets-sitesin-trinucmodel --chrm 22            # trinucleotide counts on the filtered trinucleotide alignments
@@ -74,4 +75,6 @@ Repeat stages 1 to 4 with `--submodel trinuc`. On the cluster, submit the wrappe
 repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. The full order, from download to
 Ud, is in `docs/pipeline_downloaddata.md`, `docs/pipeline_filtering.md` and
 `docs/pipeline_constraint_estimates.md`. The alignment-quality side branch (`ud quality`) is
-described in `docs/pipeline_qualityaligned.md`.
+described in `docs/pipeline_qualityaligned.md`. Since 2026-12-15 its fit is no longer to be the
+neutral reference of the constraint; `ud uobs` still reads it until the code is changed
+(`docs/todo.md`).

@@ -1,6 +1,7 @@
 """Weighted average CpG methylation of sperm in genomic windows of one chromosome (docs/methylation_data.md).
 
-The 20 samples of GEO series GSE222340 are read from ``<data root>/GSE222340_RAW.tar`` without
+The 20 samples of GEO series GSE222340 are read from
+``<data root>/methylation_coordinates/GSE222340_RAW.tar`` without
 extracting it: ten donors, each at two time points, ``a`` the younger and ``b`` the older. A file has
 one row per CpG, with its methylation level and its read depth ``N``. The number of methylated reads
 is not in the file; it is recovered as ``n = round(level x N)`` and every row is checked to give a
@@ -22,7 +23,7 @@ Windows are ``[k x window, (k + 1) x window)`` on the positions as the files giv
 of the files is not the GRCh38 of the alignments (docs/methylation_data.md), and the length of the
 chromosome is taken as the last CpG position of any sample plus one, so the last window is partial.
 
-Three tables are written to ``<data root>/methylation_coordinates/``:
+Three tables are written to ``<data root>/methylation_coordinates/intermediate_files/bychromosome/``:
 
     chrm<chr>_window<W>_persample.csv   one row per sample and window
     chrm<chr>_window<W>_mean.csv        one row per group of samples (both, a, b) and window
@@ -35,6 +36,12 @@ the individual CpG sites. The rows of the mean table are then written as
 the mean table, and no per-sample table is written. That table has one more column, ``min_reads``:
 the smallest number of reads a sample of the group has in the window, 0 if one has none, so that
 sites can be chosen by their reads in every sample.
+
+The individual CpG sites (``cpg_windows_only`` with a window of 1) are the one exception to "only
+where every sample of the group has reads" (user's decision, 2026-12-15): the value of a group at a
+site is the plain mean of its samples that have reads there, and it is empty only where none has.
+Where ``samples_with_reads`` equals ``samples`` it is the value the rule of the windows gives.
+``write_cpg_sites`` puts the sites of every chromosome in one table per group of samples.
 """
 
 from __future__ import annotations
@@ -214,8 +221,11 @@ def build_tables(
     """The tables from ``data``: sample name -> (positions, methylated reads, depths).
 
     ``persample``, ``mean`` and ``samples``; with ``cpg_windows_only``, ``mean_cpgwindows`` and
-    ``samples``. The same calculation makes both, on every window or on those that list a CpG.
+    ``samples``. The same calculation makes both, on every window or on those that list a CpG,
+    but for the value of a group at the individual CpG sites (``cpg_windows_only``, window of 1):
+    the mean of its samples that have reads, where the windows ask for reads in every sample.
     """
+    cpg_sites = cpg_windows_only and window == 1
     length = max(int(pos.max()) for pos, _, _ in data.values()) + 1
     listed = None
     if cpg_windows_only:
@@ -270,8 +280,9 @@ def build_tables(
                 (data[name][0][data[name][2] > 0] for name in names), window, n_windows, listed
             ),
             reads=by_window["reads"].sum().reindex(windows["window_start"]).to_numpy(),
-            # as in the paper's tables: no value unless every sample of the group has reads in the window
-            methylation=numpy.where(with_reads == len(names), mean, numpy.nan),
+            # windows, as in the paper's tables: no value unless every sample of the group has reads in
+            # the window. CpG sites: ``mean`` as it is, the mean of the samples that have reads
+            methylation=mean if cpg_sites else numpy.where(with_reads == len(names), mean, numpy.nan),
         )
         if cpg_windows_only:
             # every sample of the group has a row for every window, so this is 0 where one has no read
@@ -400,7 +411,7 @@ def run(
         report(f"the samples list between {min(listed.values())} and {max(listed.values())} CpGs on {chrom}")
 
     paths = []
-    regions.methylation_dir(data_root).mkdir(parents=True, exist_ok=True)
+    regions.methylation_bychromosome_dir(data_root).mkdir(parents=True, exist_ok=True)
     for size in windows:
         tables = build_tables(chrm, size, samples, data, cpg_windows_only)
         for name, table in tables.items():
@@ -408,3 +419,79 @@ def run(
             table.to_csv(path, index=False, lineterminator="\n")
             paths.append(path)
     return paths
+
+
+CPG_SITE_COLUMNS = ("chromosome", "position", "samples_with_reads", "min_reads", "reads", "methylation")
+
+
+def write_cpg_sites(data_root: Path, chromosomes=tuple(regions.CHROMOSOMES), report=print) -> list[Path]:
+    """Write every CpG site of ``chromosomes`` to one table per group of samples; return their paths.
+
+    Three tables (``regions.METHYLATION_SITE_SAMPLES``): ``ab`` for all 20 samples, ``a`` for the
+    ten of the younger time point and ``b`` for the ten of the older. Their rows are the ``both``,
+    ``a`` and ``b`` rows of ``chrm<chr>_window1_mean_cpgwindows.csv``, the table ``ud
+    methylation-windows --window 1 --cpg-windows-only`` writes for each chromosome, in the order of
+    ``chromosomes`` and, within one, of that table. The three list the same sites, those any of the
+    20 samples lists, in the same order. ``position`` is ``window_start``: the position of the CpG
+    as the sample files give it, on T2T-CHM13. ``methylation`` is the mean of the samples of the
+    group that have reads at the site, empty where none has; ``samples_with_reads`` is how many
+    have, ``min_reads`` the fewest reads one of the group has there and ``reads`` their sum.
+
+    The values are copied as text, so they are those of the per-chromosome tables to the last
+    digit. Nothing is written if the table of a chromosome is missing, or was written with the
+    earlier rule (no value unless every sample has reads), and earlier tables are replaced only
+    once the three new ones are complete.
+    """
+    data_root = Path(data_root)
+    sources = {chrm: regions.methylation_table(data_root, chrm, 1, "mean_cpgwindows") for chrm in chromosomes}
+    absent = [chrm for chrm, path in sources.items() if not path.is_file()]
+    if absent:
+        msg = f"no window-1 mean_cpgwindows table for chromosomes {', '.join(absent)}"
+        raise FileNotFoundError(msg)
+    groups = {rows: regions.methylation_cpg_sites(data_root, samples) for samples, rows in regions.METHYLATION_SITE_SAMPLES.items()}
+    partial = {rows: path.with_name(path.name + ".partial") for rows, path in groups.items()}
+    wanted = ["chromosome", "window_start", "window_end", "time_point", "samples_with_reads", "min_reads", "reads", "methylation"]
+    try:
+        handles = {rows: path.open("w", newline="") for rows, path in partial.items()}
+        try:
+            for out in handles.values():
+                out.write(",".join(CPG_SITE_COLUMNS) + "\n")
+            for chrm, source in sources.items():
+                written = dict.fromkeys(groups, 0)
+                # everything as text: nothing is parsed and written again
+                reader = pandas.read_csv(source, usecols=wanted, dtype=str, keep_default_na=False, chunksize=CHUNK_ROWS)
+                for chunk in reader:
+                    if (chunk["chromosome"] != chrm).any():
+                        msg = f"{source.name} holds rows of another chromosome"
+                        raise ValueError(msg)
+                    if (chunk["window_end"].astype("int64") - chunk["window_start"].astype("int64") != 1).any():
+                        msg = f"{source.name} holds windows that are not single positions"
+                        raise ValueError(msg)
+                    if ((chunk["methylation"] == "") & (chunk["samples_with_reads"] != "0")).any():
+                        msg = (
+                            f"{source.name} has sites with reads and no value: it was written with the earlier rule, "
+                            f"run ud methylation-windows --chrm {chrm} --window 1 --cpg-windows-only again"
+                        )
+                        raise ValueError(msg)
+                    other = sorted(set(chunk["time_point"]) - set(groups))
+                    if other:
+                        msg = f"{source.name} holds rows of the groups {other}"
+                        raise ValueError(msg)
+                    chunk = chunk.rename(columns={"window_start": "position"})
+                    for rows, out in handles.items():
+                        of_group = chunk.loc[chunk["time_point"] == rows, list(CPG_SITE_COLUMNS)]
+                        of_group.to_csv(out, index=False, header=False, lineterminator="\n")
+                        written[rows] += len(of_group)
+                if len(set(written.values())) != 1:
+                    msg = f"{source.name} does not hold the same sites for every group of samples: {written}"
+                    raise ValueError(msg)
+                report(f"chromosome {chrm}: {written['both']} CpG sites")
+        finally:
+            for out in handles.values():
+                out.close()
+        for rows, path in groups.items():
+            partial[rows].replace(path)
+    finally:
+        for path in partial.values():
+            path.unlink(missing_ok=True)
+    return list(groups.values())

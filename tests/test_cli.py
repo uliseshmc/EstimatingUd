@@ -7,7 +7,7 @@ from estimating_ud.cli import main
 from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
-    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["fit"], ["constraint"],
+    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["rna-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["methylation-cpg-sites"], ["methylation-liftover"], ["methylation-cpg-regions"], ["methylation-pooled-reads"], ["methylation-grch38-windows"], ["methylation-level-windows"], ["fit"], ["constraint"],
     ["mutability"], ["uobs"], ["compare-sites"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
@@ -62,11 +62,12 @@ def test_constraint_neutral_usage_errors(args, message, tmp_path):
 def test_constraint_passes_the_neutral_reference(args, expected, tmp_path, monkeypatch):
     stage = importlib.import_module("estimating_ud.stages.constraint")
     calls = []
-    monkeypatch.setattr(stage, "run", lambda *a: calls.append(a) or [])
+    monkeypatch.setattr(stage, "run", lambda *a, **kwargs: calls.append((a, kwargs)) or [])
     result = CliRunner().invoke(main, ["constraint", "--data-root", str(tmp_path), "--results-dir", str(tmp_path), *args])
     assert result.exit_code == 0, result.output
-    data_root, tables_dir, submodels, chromosomes, neutral, window, threshold = calls[-1]
+    (data_root, tables_dir, submodels, chromosomes, neutral, window, threshold), kwargs = calls[-1]
     assert (submodels, neutral, window, threshold) == expected
+    assert kwargs == {"flank": 6}  # the default gap flank
     assert tables_dir == tmp_path / "tables" and len(chromosomes) == 23
 
 
@@ -87,7 +88,7 @@ def test_bad_chromosome_rejected():
 def test_region_option_limits_a_stage(command, module, extra, all_regions, tmp_path, monkeypatch):
     stage = importlib.import_module(f"estimating_ud.stages.{module}")
     calls = []
-    monkeypatch.setattr(stage, "run", lambda *args: calls.append(args) or [])
+    monkeypatch.setattr(stage, "run", lambda *args, **kwargs: calls.append(args) or [])
     runner = CliRunner()
     base = [command, "--chrm", "22", *extra, "--data-root", str(tmp_path)]
 
@@ -112,3 +113,33 @@ def test_unknown_region_rejected(args, tmp_path):
     result = CliRunner().invoke(main, [*args, "--data-root", str(tmp_path)])
     assert result.exit_code == 2
     assert "Invalid value" in result.output
+
+
+@pytest.mark.parametrize(
+    ("command", "module", "extra"),
+    [
+        ("filter-noncds", "filter_noncds", ["--chrm", "22", "--submodel", "trinuc"]),
+        ("fit", "fit", ["--chrm", "22", "--submodel", "trinuc"]),
+        ("constraint", "constraint", []),
+    ],
+)
+def test_gap_flank_option_reaches_the_stage(command, module, extra, tmp_path, monkeypatch):
+    stage = importlib.import_module(f"estimating_ud.stages.{module}")
+    calls = []
+    monkeypatch.setattr(stage, "run", lambda *args, **kwargs: calls.append(kwargs) or [])
+    runner = CliRunner()
+    base = [command, *extra, "--data-root", str(tmp_path), *(["--results-dir", str(tmp_path)] if command == "constraint" else [])]
+
+    assert runner.invoke(main, base).exit_code == 0
+    assert calls[-1]["flank"] == 6  # the default
+    assert runner.invoke(main, [*base, "--gap-flank", "10"]).exit_code == 0
+    assert calls[-1]["flank"] == 10
+    result = runner.invoke(main, [*base, "--gap-flank", "-1"])
+    assert result.exit_code == 2 and "Invalid value" in result.output
+
+
+@pytest.mark.parametrize("command", ["triplets-sitesin-trinucmodel", "mutability", "uobs", "compare-sites"])
+def test_the_ut_commands_have_no_gap_flank_option_yet(command):
+    # U_T and U_obs under the gap-flank filter are not written yet (docs/todo.md)
+    result = CliRunner().invoke(main, [command, "--gap-flank", "6"])
+    assert result.exit_code == 2 and "No such option" in result.output

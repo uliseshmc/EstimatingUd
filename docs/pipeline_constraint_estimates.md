@@ -16,10 +16,14 @@ discrete edge. Trinucleotide fits use the models registered by `estimating_ud.mo
 `GT_CpG_ss` (all 64 trinucleotides) for the other regions with `omega` fixed at 1.
 
 The results are pickled to `<region>/chrm<chr>/sm_output/singlent_lh.pickle` or
-`trinucleotide_lh.pickle`. These binaries are sensitive to the library versions: fit and
-summarise in the same environment.
+`trinucleotide_lh.pickle` for cds. A non-cds region is fitted on the alignment stage 3 filtered
+with the gap flank (`--gap-flank`, default 6; `docs/pipeline_filtering.md`), and its pickle carries
+the same label: `singlent_lh_gapflank_6bpomitted.pickle` or `trinucleotide_lh_gapflank_6bpomitted.pickle`.
+These binaries are sensitive to the library versions: fit and summarise in the same environment.
 
-On the cluster: `scripts/submit.sh scripts/slurm/04_fit.sh`.
+On the cluster: `scripts/submit.sh scripts/slurm/04_fit.sh`. The cds fits do not depend on the
+flank, so after filtering the non-cds regions again only those eight need fitting:
+`REGIONS="intronsAR utr3 utr5 introns intergenicAR distalIG proximal5IG proximal3IG" scripts/submit.sh scripts/slurm/04_fit.sh --array=1-23`.
 
 ## Stage 5: expected number of substitutions and constraint
 
@@ -34,13 +38,31 @@ For the trinucleotide cds model the three stop codons, absent from its states, a
 into the motif probabilities with a 1e-12 pseudocount. intergenicAR appears in the ENS
 table as `IGAR`.
 
-Outputs: `results/tables/{singlent,trinuc}_ENS.csv`, `_constraint.csv` and
-`_constraint_mean_sem.csv`. Use `--submodel`, `--chrm` and `--results-dir` to restrict or redirect;
-on the cluster, `scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
+`ud constraint` reads the fits of one gap flank (`--gap-flank`, default 6): those of the eight
+non-cds regions, intergenicAR included, and the cds fits, which have none. The regions and the
+neutral reference therefore went through the same filter (since 2026-12-15).
+
+Outputs: `results/tables/{singlent,trinuc}_ENS_gapflank_6bpomitted.csv`,
+`_constraint_gapflank_6bpomitted.csv` and `_constraint_mean_sem_gapflank_6bpomitted.csv`. Use
+`--submodel`, `--chrm` and `--results-dir` to restrict or redirect; on the cluster,
+`scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`. The tables without the gap-flank
+label (`trinuc_ENS.csv` and the others) are of the filter used before and are written by nothing.
 
 The ENS and constraint tables hold chromosomes 1-22 and X with the constraint as computed. The
 mean/SEM table is the plain mean and SEM over chromosomes 1-22, with a negative constraint counted
 as 0 (`constraint.used_constraint`); U_obs uses the same values.
+
+Note of 2026-12-15: the quality-aligned intergenicAR is no longer to be the neutral reference
+(user's decision). The constraint and U_obs are to be measured against the stage 4 intergenicAR fit,
+the tables of `ud constraint` above, for both models. Notebook 02 reads them since 2026-12-15
+(`constraint_by_region_gapflank_6bpomitted.png`). Since 2026-12-16 the tables and the figure hold a
+ninth region, `intergenic_RNA` (0.110 ± 0.005 in the single-nucleotide model and 0.100 ± 0.004 in
+the trinucleotide model, chromosomes 1-22); it has a constraint and no U_T. `ud uobs` still reads the quality-neutral table of
+the earlier filter until it is changed (`docs/todo.md`, first entry of "Analysis decisions still
+open", and "U_T and U_obs under the gap-flank filter"). The command below need not be run for any
+result; with the gap-flank fits it would pair regions filtered with the flank with an intergenicAR
+that was not, and write tables whose names end in
+`_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv`.
 
 ```
 ud constraint --neutral quality

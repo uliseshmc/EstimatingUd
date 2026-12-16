@@ -16,7 +16,25 @@ def test_genic_regions_are_registered_as_noncds_regions():
         assert name in regions.NONCDS_REGIONS
         assert name in regions.CONSTRAINT_REGIONS
         assert regions.raw_dir(Path("/data"), name, "22") == Path("/data") / name / "alldata_chrm22"
-    assert len(regions.REGIONS) == 9 and len(set(regions.REGIONS)) == 9
+    assert len(regions.REGIONS) == 10 and len(set(regions.REGIONS)) == 10
+
+
+def test_intergenic_rna_is_a_region_of_the_constraint_and_of_no_ut_table():
+    # stages 3 to 5 take it from these lists; the U_T commands and notebooks 04 and 05 take theirs from
+    # REGION_LABELS, which stays at the eight regions that have a U_T
+    name = "intergenic_RNA"
+    assert regions.REGIONS[-1] == regions.NONCDS_REGIONS[-1] == regions.CONSTRAINT_REGIONS[-1] == name
+    assert name in regions.COORDINATE_NAMED_REGIONS
+    assert name not in regions.REGION_LABELS and name not in regions.FIGURE_REGIONS and len(regions.FIGURE_REGIONS) == 8
+    assert list(regions.CONSTRAINT_REGION_LABELS) == [*regions.FIGURE_REGIONS, name]
+    assert sorted(regions.CONSTRAINT_REGION_LABELS) == sorted(regions.CONSTRAINT_REGIONS)
+    assert regions.CONSTRAINT_REGION_LABELS[name] == "Intergenic RNA"
+    assert {k: v for k, v in regions.CONSTRAINT_REGION_LABELS.items() if k != name} == regions.REGION_LABELS
+    # its files carry the gap-flank label like those of every non-cds region
+    assert regions.filtered_fasta(Path("/data"), name, "22", "trinuc", 6) == (
+        Path("/data") / name / "chrm22" / "trinucleotide_filtered_gapflank_6bpomitted.fa"
+    )
+    assert regions.fit_pickle(Path("/data"), name, "22", "singlent", 6).name == "singlent_lh_gapflank_6bpomitted.pickle"
 
 
 def test_old_cut_at_mask_classes_are_gone():
@@ -39,7 +57,7 @@ def test_gene_named_fragments_are_refused_for_coordinate_named_regions_only(tmp_
     folder.mkdir()
     (folder / "homo_sapiens-22-100-150.fa").write_text(">x\nA\n")
     (folder / "ENSG00000100345.fa").write_text(">x\nA\n")
-    assert regions.COORDINATE_NAMED_REGIONS == ["utr5", "utr3", "introns", "intronsAR"]
+    assert regions.COORDINATE_NAMED_REGIONS == ["utr5", "utr3", "introns", "intronsAR", "intergenic_RNA"]
     for name in regions.COORDINATE_NAMED_REGIONS:
         with pytest.raises(ValueError, match="ENSG00000100345.fa"):
             regions.check_coordinate_named(folder, name)

@@ -1,5 +1,28 @@
 # Alignment quality: fitting the best-aligned windows
 
+Note of 2026-12-15: the fit of this branch is no longer to be the neutral reference of the
+constraint (user's decision). The constraint and U_obs are to be measured against the stage 4
+intergenicAR fit, and the branch need not be run for any result. The text below describes the code
+as it is: `ud constraint --neutral quality` still exists, and `ud uobs` still reads its table until
+it is changed (`docs/todo.md`, first entry of "Analysis decisions still open"). The branch is left
+in place and not used (user's decision, 2026-12-15).
+
+What replaced it, also on 2026-12-15, is the gap flank of stage 3 (`docs/pipeline_filtering.md`):
+every non-cds region, intergenicAR included, loses the 6 columns on each side of every gap, so the
+neutral reference and the other regions go through the same filter. Three things below changed with
+it and are not rewritten:
+
+- Stage 3 files are named `trinucleotide_filtered_gapflank_6bpomitted.fa`; the comparisons of this
+  document with "the stage 3 filter" and "the stage 4 intergenicAR fit" are with the filter used
+  before, `omit_degenerates` on the whole fragment.
+- `ud constraint --neutral quality` now reads the gap-flank fits of the other regions and writes
+  tables whose names end in `_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv`.
+  That pairs regions filtered with the flank with an intergenicAR filtered by sp_score windows; it
+  is not a result. The existing `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` tables
+  are of the earlier filter on both sides and are not overwritten.
+- The steps of this branch (`masked-databank`, `filter-spscore`, `fit-spscore`, `ens-spscore`) do not
+  use the gap flank.
+
 These instructions assume `docs/pipeline_downloaddata.md` is finished (`Udenv` active,
 `DATA_HUMCHIMPORANGOR114` set, raw `eti` output under `<region>/alldata_chrm<chr>/`). The
 branch does not depend on stages 1 to 5; it reads the raw intergenicAR fragments directly.

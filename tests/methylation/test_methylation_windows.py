@@ -191,7 +191,7 @@ def test_a_bad_row_stops_the_run_and_writes_nothing(tmp_path, bad_row, message):
     with pytest.raises(ValueError, match=message) as error:
         mw.run("22", tmp_path, window=WINDOW, report=lambda text: None)
     assert "D4b.meth.gz" in str(error.value)
-    assert not regions.methylation_dir(tmp_path).exists()
+    assert not regions.methylation_bychromosome_dir(tmp_path).exists()
 
 
 def test_a_bad_row_of_another_chromosome_is_not_read(tmp_path):
@@ -258,7 +258,7 @@ def test_several_window_sizes_in_one_run_equal_separate_runs(tmp_path):
     assert [path.name for path in paths] == [f"chrm22_window{size}_{name}.csv" for size in (100, 50) for name in regions.METHYLATION_TABLES]
     for size in (100, 50):
         for apart in mw.run("22", tmp_path / "apart", window=size, report=quiet):
-            assert apart.read_text() == (regions.methylation_dir(tmp_path / "together") / apart.name).read_text()
+            assert apart.read_text() == (regions.methylation_bychromosome_dir(tmp_path / "together") / apart.name).read_text()
     with pytest.raises(ValueError, match="window sizes"):
         mw.run("22", tmp_path / "together", window=[100, 0], report=quiet)
 
@@ -320,7 +320,7 @@ def test_cpg_windows_of_10_bp(tmp_path):
 
 
 def test_windows_of_1_are_the_cpg_sites(tmp_path):
-    """One row per position a sample lists: its mean over the samples and the fewest reads of a sample."""
+    """One row per position a sample lists: the mean of the samples that have reads there, and the fewest reads of one."""
     samples = {f"D{donor}{time}": [row("chr22", 10, 3, 6), row("chr22", 40, 1, 2)] for donor in range(1, 11) for time in "ab"}
     samples["D1a"] = [row("chr22", 10, 5, 5), row("chr22", 40, 0, 7), row("chr22", 11, 1, 9)]
     samples["D2b"] = [row("chr22", 10, 0, 8), row("chr22", 40, 0, 0)]
@@ -340,14 +340,32 @@ def test_windows_of_1_are_the_cpg_sites(tmp_path):
     assert both["reads"].tolist() == [5 + 8 + 18 * 6, 9, 7 + 18 * 2]
     # site 10 has at least 5 reads in every sample; site 40 has 2 in most and none in D2b
     assert both["min_reads"].tolist() == [5, 0, 0]
-    assert both.loc[10, "methylation"] == pytest.approx((1 + 0 + 18 * 0.5) / 20, rel=1e-12)
-    assert both["methylation"].isna().tolist() == [False, True, True]
+    # a site has a value where any sample has reads: 11 from D1a alone, 40 from the 19 samples other than D2b
+    expected = [(1 + 0 + 18 * 0.5) / 20, 1 / 9, (0 + 18 * 0.5) / 19]
+    assert both["methylation"].to_numpy() == pytest.approx(expected, rel=1e-12)
     younger = sites[sites["time_point"] == "a"].set_index("window_start")
+    assert younger["samples_with_reads"].tolist() == [10, 1, 10]
     assert younger["min_reads"].tolist() == [5, 0, 2]
-    assert younger.loc[40, "methylation"] == pytest.approx((0 + 9 * 0.5) / 10, rel=1e-12)
+    assert younger["methylation"].to_numpy() == pytest.approx([(1 + 9 * 0.5) / 10, 1 / 9, (0 + 9 * 0.5) / 10], rel=1e-12)
     older = sites[sites["time_point"] == "b"].set_index("window_start")
+    assert older["samples_with_reads"].tolist() == [10, 0, 9]
     assert older["min_reads"].tolist() == [6, 0, 0]
     assert older["cpgs_listed"].tolist() == [1, 0, 1]
+    # no value only where no sample of the group has a read: none of time point b lists 11
+    assert older["methylation"].to_numpy() == pytest.approx([(0 + 9 * 0.5) / 10, numpy.nan, 0.5], rel=1e-12, nan_ok=True)
+
+
+def test_windows_keep_the_rule_of_every_sample(tmp_path):
+    """Only the CpG sites take the mean of the samples that have reads: windows of 2 of the same data do not."""
+    samples = {f"D{donor}{time}": [row("chr22", 10, 3, 6), row("chr22", 40, 1, 2)] for donor in range(1, 11) for time in "ab"}
+    samples["D2b"] = [row("chr22", 10, 0, 8), row("chr22", 40, 0, 0)]
+    write_archive(tmp_path, samples)
+    quiet = lambda text: None  # noqa: E731
+    for size, with_value in ((1, [True, True]), (2, [True, False])):
+        table = pandas.read_csv(mw.run("22", tmp_path, window=size, report=quiet, cpg_windows_only=True)[0])
+        both = table[table["time_point"] == "both"]
+        assert both["samples_with_reads"].tolist() == [20, 19]
+        assert both["methylation"].notna().tolist() == with_value
 
 
 def test_cpg_windows_only_writes_no_persample_table(tmp_path):
@@ -355,7 +373,131 @@ def test_cpg_windows_only_writes_no_persample_table(tmp_path):
     args = ["methylation-windows", "--chrm", "22", "--window", "10", "--window", "50", "--cpg-windows-only"]
     result = CliRunner().invoke(main, [*args, "--data-root", str(tmp_path)])
     assert result.exit_code == 0, result.output
-    names = sorted(path.name for path in regions.methylation_dir(tmp_path).iterdir())
+    names = sorted(path.name for path in regions.methylation_bychromosome_dir(tmp_path).iterdir())
     assert names == sorted(f"chrm22_window{size}_{name}.csv" for size in (10, 50) for name in regions.METHYLATION_CPG_TABLES)
     with pytest.raises(ValueError, match="table must be one of"):
         regions.methylation_table(tmp_path, "22", 10, "pooled")
+
+
+def test_layout_of_the_methylation_folder(tmp_path):
+    top = tmp_path / "methylation_coordinates"
+    main = top / "intermediate_files"
+    assert regions.methylation_dir(tmp_path) == top
+    assert regions.methylation_intermediate_dir(tmp_path) == main
+    # the tables computed on the way are in intermediate_files/; the final tables, the archive, the
+    # summary and liftover_data/ stay in the folder itself (user's decision, 2026-12-16)
+    assert regions.methylation_cpg_regions(tmp_path, "a").parent == top
+    assert regions.methylation_grch38_windows(tmp_path, "a", 1000).parent == top
+    assert regions.methylation_level_windows(tmp_path, "low", "a").parent == top
+    assert regions.methylation_level_windows(tmp_path, "high", "a").parent == top
+    assert regions.methylation_archive(tmp_path) == top / "GSE222340_RAW.tar"
+    assert regions.methylation_cpg_regions_summary(tmp_path, "a").parent == top
+    assert regions.methylation_liftover_dir(tmp_path) == top / "liftover_data"
+    for other in (
+        regions.methylation_cpg_sites(tmp_path, "a"),
+        regions.methylation_cpg_sites_grch38(tmp_path, "a"),
+        regions.methylation_pooled_reads(tmp_path, "a"),
+        regions.methylation_bychromosome_dir(tmp_path),
+    ):
+        assert other.parent == main, other
+    assert regions.methylation_cpg_sites(tmp_path, "ab") == main / "methylation_CpGsites_ab_CHM13.csv"
+    assert regions.methylation_cpg_sites(tmp_path, "a") == main / "methylation_CpGsites_a_CHM13.csv"
+    assert regions.methylation_cpg_sites(tmp_path, "b") == main / "methylation_CpGsites_b_CHM13.csv"
+    assert regions.methylation_table(tmp_path, "22", 1, "mean_cpgwindows") == main / "bychromosome" / "chrm22_window1_mean_cpgwindows.csv"
+    assert regions.methylation_paper_bed(tmp_path).parent == main / "bychromosome"
+    assert regions.methylation_paper_sample_bins(tmp_path).parent == main / "bychromosome"
+
+
+def sites_archive(data_root):
+    """The made-up samples on chr22 and on chr21, where D1a alone also has CpGs at 7 and at 50."""
+    samples = made_up_samples()
+    for name, lines in samples.items():
+        lines.append(row("chr21", 30, 3, 4))
+    samples["D1a"].append(row("chr21", 7, 1, 1))
+    write_archive(data_root, samples)
+
+
+def test_cpg_sites_of_several_chromosomes_in_one_table_per_group(tmp_path):
+    sites_archive(tmp_path)
+    quiet = lambda text: None  # noqa: E731
+    for chrm in ("22", "21"):
+        mw.run(chrm, tmp_path, window=1, report=quiet, cpg_windows_only=True)
+    messages = []
+    paths = mw.write_cpg_sites(tmp_path, chromosomes=("21", "22"), report=messages.append)
+    assert paths == [regions.methylation_cpg_sites(tmp_path, samples) for samples in ("ab", "a", "b")]
+    assert not list(tmp_path.rglob("*.partial"))
+    assert messages == ["chromosome 21: 3 CpG sites", "chromosome 22: 7 CpG sites"]
+
+    two = (0.9 + 10 / 90) / 2  # 22:100 has reads in D1a and D10a only
+    expected = {
+        "ab": {
+            "samples_with_reads": [1, 20, 1, 20, 0, 2, 0, 1, 0, 1],
+            "min_reads": [0, 4, 0, 2, 0, 0, 0, 0, 0, 0],
+            "reads": [1, 80, 100, 40, 0, 100, 0, 3, 0, 1234],
+            # a value wherever a sample has reads, not only where all 20 have
+            "methylation": [1, 0.75, 1, 0.5, numpy.nan, two, numpy.nan, 2 / 3, numpy.nan, 411 / 1234],
+        },
+        "a": {
+            "samples_with_reads": [1, 10, 1, 10, 0, 2, 0, 1, 0, 1],
+            "min_reads": [0, 4, 0, 2, 0, 0, 0, 0, 0, 0],
+            "reads": [1, 40, 100, 20, 0, 100, 0, 3, 0, 1234],
+            "methylation": [1, 0.75, 1, 0.5, numpy.nan, two, numpy.nan, 2 / 3, numpy.nan, 411 / 1234],
+        },
+        "b": {  # the samples of time point b have reads at 21:30 and 22:10 only, and the table lists every site
+            "samples_with_reads": [0, 10, 0, 10, 0, 0, 0, 0, 0, 0],
+            "min_reads": [0, 4, 0, 2, 0, 0, 0, 0, 0, 0],
+            "reads": [0, 40, 0, 20, 0, 0, 0, 0, 0, 0],
+            "methylation": [numpy.nan, 0.75, numpy.nan, 0.5] + [numpy.nan] * 6,
+        },
+    }
+    for samples, path in zip(expected, paths):
+        sites = pandas.read_csv(path, dtype={"chromosome": str})
+        assert list(sites.columns) == list(mw.CPG_SITE_COLUMNS)
+        assert sites["chromosome"].tolist() == ["21"] * 3 + ["22"] * 7
+        assert sites["position"].tolist() == [7, 30, 50, 10, 99, 100, 130, 250, 450, 520]
+        for column in ("samples_with_reads", "min_reads", "reads"):
+            assert sites[column].tolist() == expected[samples][column], (samples, column)
+        numpy.testing.assert_allclose(sites["methylation"], expected[samples]["methylation"], rtol=1e-12, atol=0, equal_nan=True)
+
+        # the rows are those of the per-chromosome tables, text for text
+        text = pandas.read_csv(path, dtype=str, keep_default_na=False)
+        for chrm in ("21", "22"):
+            source = pandas.read_csv(regions.methylation_table(tmp_path, chrm, 1, "mean_cpgwindows"), dtype=str, keep_default_na=False)
+            source = source[source["time_point"] == regions.METHYLATION_SITE_SAMPLES[samples]]
+            of_chromosome = text[text["chromosome"] == chrm]
+            assert of_chromosome["position"].tolist() == source["window_start"].tolist()
+            for column in ("samples_with_reads", "min_reads", "reads", "methylation"):
+                assert of_chromosome[column].tolist() == source[column].tolist()
+
+
+def test_cpg_sites_need_the_table_of_every_chromosome(tmp_path):
+    sites_archive(tmp_path)
+    mw.run("22", tmp_path, window=1, report=lambda text: None, cpg_windows_only=True)
+    with pytest.raises(FileNotFoundError, match="chromosomes 21"):
+        mw.write_cpg_sites(tmp_path, chromosomes=("21", "22"), report=lambda text: None)
+    assert not any(regions.methylation_cpg_sites(tmp_path, samples).exists() for samples in regions.METHYLATION_SITE_SAMPLES)
+
+
+def test_cpg_sites_refuse_a_table_of_the_earlier_rule(tmp_path):
+    """A per-chromosome table with a site that has reads and no value was written before 2026-12-15."""
+    sites_archive(tmp_path)
+    quiet = lambda text: None  # noqa: E731
+    for chrm in ("22", "21"):
+        mw.run(chrm, tmp_path, window=1, report=quiet, cpg_windows_only=True)
+    earlier = mw.write_cpg_sites(tmp_path, chromosomes=("21", "22"), report=quiet)
+    kept = [path.read_text() for path in earlier]
+    source = regions.methylation_table(tmp_path, "22", 1, "mean_cpgwindows")
+    table = pandas.read_csv(source, dtype=str, keep_default_na=False)
+    table.loc[table["samples_with_reads"].astype(int).between(1, 19), "methylation"] = ""
+    table.to_csv(source, index=False)
+    with pytest.raises(ValueError, match="written with the earlier rule"):
+        mw.write_cpg_sites(tmp_path, chromosomes=("21", "22"), report=quiet)
+    assert [path.read_text() for path in earlier] == kept  # the tables of the run before are untouched
+    assert not list(tmp_path.rglob("*.partial"))
+
+
+def test_cli_writes_the_cpg_sites(tmp_path):
+    write_archive(tmp_path, made_up_samples())
+    result = CliRunner().invoke(main, ["methylation-cpg-sites", "--data-root", str(tmp_path)])
+    assert result.exit_code != 0
+    assert "no window-1 mean_cpgwindows table" in str(result.exception)

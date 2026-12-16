@@ -1,11 +1,13 @@
 """End-to-end run of the stages on the synthetic data root (chromosome 22 only)."""
 
+import csv
 import pickle
 
 import pandas as pd
 import pytest
 from cogent3 import load_aligned_seqs, load_unaligned_seqs
 
+from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import regions
 from estimating_ud.stages import align_cds, constraint, filter_noncds, fit, human_seq, quality
 
@@ -24,19 +26,144 @@ def test_align_cds_writes_filtered_alignment(data_root, submodel):
     assert alnstat(regions.alnstat_path(data_root, "cds", "22", submodel)) == f"{len(aln):.6e}"
 
 
-def test_filter_noncds_drops_masked_columns_of_introns(data_root):
-    # introns arrive with exons and repeats already masked; stage 3 only has to drop those columns
+def test_filter_noncds_drops_masked_columns_and_gap_flanks_of_introns(data_root):
+    # introns arrive with exons and repeats already masked; stage 3 drops those columns, the gaps and their flanks
     (out,) = filter_noncds.run("22", "singlent", data_root, regions=("introns",))
+    assert out.name == "singlent_filtered_gapflank_6bpomitted.fa"
     aln = load_aligned_seqs(str(out), moltype="dna")
     text = "".join(str(s) for s in aln.seqs)
     assert "?" not in text and "-" not in text
-    assert len(aln) == 2 * (300 - 20 - 6)  # two fragments, each with 20 masked and 6 gapped columns
+    # two fragments, each with 20 masked columns, 6 gapped columns and 6 columns on each side of the gap
+    assert len(aln) == 2 * (300 - 20 - 6 - 2 * 6)
+    assert alnstat(regions.alnstat_path(data_root, "introns", "22", "singlent", 6)) == f"{len(aln):.6e}"
+    assert regions.alnstat_path(data_root, "introns", "22", "singlent", 6).name == "singlent_filtered_alnstat_gapflank_6bpomitted.txt"
+    # a narrower flank is another file
+    (narrow,) = filter_noncds.run("22", "singlent", data_root, regions=("introns",), flank=2)
+    assert narrow.name == "singlent_filtered_gapflank_2bpomitted.fa"
+    assert len(load_aligned_seqs(str(narrow), moltype="dna")) == 2 * (300 - 20 - 6 - 2 * 2)
+    with pytest.raises(ValueError, match="gap flank"):
+        filter_noncds.run("22", "singlent", data_root, regions=("introns",), flank=-1)
 
 
 def test_filter_noncds_trinuc_introns_keeps_whole_motifs(data_root):
     (out,) = filter_noncds.run("22", "trinuc", data_root, regions=("introns",))
+    assert out.name == "trinucleotide_filtered_gapflank_6bpomitted.fa"
     aln = load_aligned_seqs(str(out), moltype="dna")
     assert len(aln) > 0 and len(aln) % 3 == 0
+
+
+def read_stretches(path):
+    with open(path, newline="") as lines:
+        return list(csv.DictReader(lines))
+
+
+@pytest.mark.parametrize("submodel", ["singlent", "trinuc"])
+def test_filter_noncds_writes_where_the_kept_columns_lie_on_the_genome(data_root, submodel):
+    (out,) = filter_noncds.run("22", submodel, data_root, regions=("introns",))
+    table = regions.stretches_csv(data_root, "introns", "22", submodel, 6)
+    assert table.name == f"{regions.FILTERED_LABEL[submodel]}_stretches_gapflank_6bpomitted.csv"
+    rows = read_stretches(table)
+    assert list(rows[0]) == list(filter_noncds.STRETCH_COLUMNS)
+    filtered = dict(bk.read_fasta(out))["Human"]
+    # the stretches follow one another and are the whole file
+    at = 0
+    for row in rows:
+        assert int(row["aln_start"]) == at
+        at = int(row["aln_stop"])
+        assert at - int(row["aln_start"]) == int(row["genome_stop"]) - int(row["genome_start"]) > 0
+    assert at == len(filtered)
+    # and the Human bases of each are the bases of its fragment at those positions
+    raw = {}
+    for path in regions.raw_dir(data_root, "introns", "22").glob("*.fa"):
+        name, seq = bk.one_to_one(bk.read_fasta(path), ":")["Human"]
+        raw[path.name] = (bk.parse_record_name(name), seq.replace(b"-", b""))
+    assert {row["fragment"] for row in rows} == set(raw)
+    for row in rows:
+        record, seq = raw[row["fragment"]]
+        assert int(row["strand"]) == record.strand == 1
+        start, stop = int(row["genome_start"]) - record.start, int(row["genome_stop"]) - record.start
+        assert filtered[int(row["aln_start"]) : int(row["aln_stop"])] == seq[start:stop]
+
+
+def test_filter_noncds_places_a_minus_strand_record_and_reports_one_it_cannot_place(tmp_path):
+    from tests.conftest import SPECIES, noncds_records, write_fasta
+
+    def named(records, human_name):
+        seqs = list(records.values())
+        return dict(zip((human_name, *(f"{sp}:22:1-301:1" for sp in SPECIES[1:])), seqs))
+
+    folder = tmp_path / "distalIG" / "alldata_chrm22"
+    minus = noncds_records(seed=5)  # 300 columns, a gap of 6 in the orangutan from column 60
+    human = next(iter(minus.values()))
+    gapped_human = human[:200] + "-" * 4 + human[204:]  # 296 Human bases
+    minus = dict(zip(minus, (gapped_human, *list(minus.values())[1:])))
+    write_fasta(folder / "minus.fa", named(minus, "homo_sapiens:22:5000-5296:-1"))
+    write_fasta(folder / "wrong_length.fa", named(noncds_records(seed=6), "homo_sapiens:22:7000-7999:1"))
+    write_fasta(folder / "other_name.fa", named(noncds_records(seed=7), "homo_sapiens:22:scaffold"))
+
+    lines = []
+    (out,) = filter_noncds.run("22", "singlent", tmp_path, regions=("distalIG",), report=lines.append)
+    rows = read_stretches(regions.stretches_csv(tmp_path, "distalIG", "22", "singlent", 6))
+    by_fragment = {}
+    for row in rows:
+        by_fragment.setdefault(row["fragment"], []).append(row)
+    assert set(by_fragment) == {"minus.fa", "wrong_length.fa", "other_name.fa"}
+
+    # the minus record: its first base is the last position of its interval, and the gap of the Human is skipped
+    first, second, third = by_fragment["minus.fa"]
+    assert [(r["strand"], int(r["genome_start"]), int(r["genome_stop"])) for r in (first, second, third)] == [
+        ("-1", 5296 - 54, 5296),  # columns 0-53: the gap of the orangutan starts at 60
+        ("-1", 5296 - 194, 5296 - 72),  # columns 72-193: the gap of the Human starts at 200
+        ("-1", 5000, 5296 - 206),  # columns 210-299 are Human bases 206-295
+    ]
+    filtered = dict(bk.read_fasta(out))["Human"]
+    bases = gapped_human.replace("-", "").encode()
+    for row in by_fragment["minus.fa"]:
+        start, stop = 5296 - int(row["genome_stop"]), 5296 - int(row["genome_start"])
+        assert filtered[int(row["aln_start"]) : int(row["aln_stop"])] == bases[start:stop]
+
+    # the two that cannot be placed are filtered all the same; their rows have no coordinates
+    for fragment in ("wrong_length.fa", "other_name.fa"):
+        assert all((r["strand"], r["genome_start"], r["genome_stop"]) == ("", "", "") for r in by_fragment[fragment])
+        assert sum(int(r["aln_stop"]) - int(r["aln_start"]) for r in by_fragment[fragment]) == 300 - 6 - 12
+    assert len(lines) == 1 and lines[0].startswith("distalIG: 2 fragments have a Human record that cannot be placed")
+    assert int(rows[-1]["aln_stop"]) == len(filtered) == (300 - 10 - 24) + 2 * (300 - 6 - 12)
+
+
+def test_filter_noncds_reports_the_fragments_it_skips(tmp_path):
+    # a fragment is kept only if it holds exactly one record of each species; the others are counted by reason
+    from tests.conftest import noncds_records, write_fasta
+
+    folder = tmp_path / "distalIG" / "alldata_chrm22"
+    kept = noncds_records(seed=5)  # 300 columns, a gap of 6 in the orangutan from column 60
+    write_fasta(folder / "kept.fa", kept)
+    human_name, chimp_name, orangutan_name = kept
+    human = kept[human_name]
+
+    # two Human records: 300 bases in one, 250 unmasked bases and 50 masked ones in the other
+    second = "?" * 50 + human[50:]
+    write_fasta(folder / "two_humans.fa", {**noncds_records(seed=6), "homo_sapiens:22:9000-9300:1": second})
+    six = noncds_records(seed=6)[human_name]
+    # no orangutan record: 280 unmasked Human bases, 20 gaps
+    seven = noncds_records(seed=7)
+    gapped = "-" * 20 + seven[human_name][20:]
+    write_fasta(folder / "no_orangutan.fa", {human_name: gapped, chimp_name: seven[chimp_name]})
+    # two Human records and no other species: no alignment of the three, so it counts as "no record"
+    write_fasta(folder / "humans_only.fa", {human_name: human, "homo_sapiens:22:9000-9300:1": human})
+
+    lines = []
+    (out,) = filter_noncds.run("22", "singlent", tmp_path, regions=("distalIG",), report=lines.append)
+    rows = read_stretches(regions.stretches_csv(tmp_path, "distalIG", "22", "singlent", 6))
+    assert {row["fragment"] for row in rows} == {"kept.fa"}
+    assert len(load_aligned_seqs(str(out), moltype="dna")) == 300 - 6 - 12
+    bases = lambda seq: sum(seq.count(b) for b in "ACGT")  # noqa: E731
+    assert lines == [
+        "distalIG: 1 of 4 fragments were skipped because every species has a record in them and one has more than one; "
+        f"they hold {bases(six) + bases(second)} unmasked Human bases",
+        "distalIG: 2 of 4 fragments were skipped because a species has no record in them; "
+        f"they hold {bases(gapped) + 2 * bases(human)} unmasked Human bases",
+    ]
+    assert bases(second) == 250 and bases(gapped) == 280 and bases(human) == 300
 
 
 def test_gene_named_intron_fragments_are_refused(tmp_path):
@@ -70,6 +197,8 @@ def test_fit_and_constraint_singlent(data_root):
     filter_noncds.run("22", "singlent", data_root, regions=("intergenicAR", "distalIG"))
     align_cds.run("22", "singlent", data_root)
     pickles = fit.run("22", "singlent", data_root, regions=("intergenicAR", "distalIG", "cds"))
+    # the non-cds fits carry the gap flank of their alignment; cds has none
+    assert [p.name for p in pickles] == ["singlent_lh_gapflank_6bpomitted.pickle"] * 2 + ["singlent_lh.pickle"]
     for p in pickles:
         with open(p, "rb") as f:
             result = pickle.load(f)
@@ -142,7 +271,7 @@ def test_constraint_quality_neutral(data_root, quality_fit, trinuc_noncds_fits, 
     # another window would be. distalIG measured against itself has no constraint.
     window = 120
     stand_in = regions.quality_pickle(data_root, "intergenicAR", "22", window, regions.QUALITY_THRESHOLD)
-    stand_in.write_bytes(regions.fit_pickle(data_root, "distalIG", "22", "trinuc").read_bytes())
+    stand_in.write_bytes(regions.fit_pickle(data_root, "distalIG", "22", "trinuc", regions.GAP_FLANK).read_bytes())
     self_ens, self_cons = constraint.compute(data_root, "trinuc", **kwargs, neutral="quality", window=window)
     assert self_ens.loc[0, "ENS"] == self_ens.loc[1, "ENS"] == self_ens.loc[2, "ENS"] == main_ens.loc[1, "ENS"]
     assert self_ens.loc[0, "ENS"] != main_ens.loc[0, "ENS"]
@@ -156,10 +285,13 @@ def test_constraint_quality_neutral(data_root, quality_fit, trinuc_noncds_fits, 
     narrowed_compute(monkeypatch)
     paths = constraint.run(data_root, tmp_path, chromosomes=("22",), neutral="quality")
     assert [p.name for p in paths] == [
-        "trinuc_ENS_qualityneutral_window60_qualitythreshold0.5.csv",
-        "trinuc_constraint_qualityneutral_window60_qualitythreshold0.5.csv",
-        "trinuc_constraint_mean_sem_qualityneutral_window60_qualitythreshold0.5.csv",
+        "trinuc_ENS_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv",
+        "trinuc_constraint_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv",
+        "trinuc_constraint_mean_sem_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv",
     ]
+    # ud uobs still reads the quality-neutral table of the filter without a flank: it is not this one
+    assert constraint.table_paths(tmp_path, "trinuc", "quality")["constraint"].name == "trinuc_constraint_qualityneutral_window60_qualitythreshold0.5.csv"
+    assert not constraint.table_paths(tmp_path, "trinuc", "quality")["constraint"].exists()
     lines = paths[0].read_text().splitlines()
     assert lines[1].endswith(f",{length}")  # the neutral length is written as an integer
     assert "e+" in lines[2].rsplit(",", 1)[1]  # every other length as the alnstat text
@@ -172,7 +304,11 @@ def test_constraint_quality_neutral(data_root, quality_fit, trinuc_noncds_fits, 
 def test_constraint_run_writes_mean_sem_for_the_main_neutral(data_root, trinuc_noncds_fits, tmp_path, monkeypatch):
     narrowed_compute(monkeypatch)
     paths = constraint.run(data_root, tmp_path, submodels=("trinuc",), chromosomes=("22",))
-    assert [p.name for p in paths] == ["trinuc_ENS.csv", "trinuc_constraint.csv", "trinuc_constraint_mean_sem.csv"]
+    assert [p.name for p in paths] == [
+        "trinuc_ENS_gapflank_6bpomitted.csv",
+        "trinuc_constraint_gapflank_6bpomitted.csv",
+        "trinuc_constraint_mean_sem_gapflank_6bpomitted.csv",
+    ]
     cons = pd.read_csv(paths[1])
     stats = constraint.load_mean_sem(paths[2])
     assert stats.loc["distalIG", "mean"] == max(cons["Constraint"].item(), 0)  # a negative constraint counts as 0
@@ -189,5 +325,14 @@ def test_constraint_run_without_an_autosome_writes_no_mean_sem(data_root, trinuc
 
     monkeypatch.setattr(constraint, "compute", as_x)
     paths = constraint.run(data_root, tmp_path, submodels=("trinuc",), chromosomes=("X",))
-    assert [p.name for p in paths] == ["trinuc_ENS.csv", "trinuc_constraint.csv"]
-    assert not (tmp_path / "trinuc_constraint_mean_sem.csv").exists()
+    assert [p.name for p in paths] == ["trinuc_ENS_gapflank_6bpomitted.csv", "trinuc_constraint_gapflank_6bpomitted.csv"]
+    assert not list(tmp_path.glob("*mean_sem*"))
+
+
+def test_constraint_reads_the_fits_of_its_flank(data_root, trinuc_noncds_fits, tmp_path):
+    # the fixture holds the fits of the default flank only: another flank has no fit to read
+    with pytest.raises(FileNotFoundError, match="gapflank_2bpomitted"):
+        constraint.compute(data_root, "trinuc", chromosomes=("22",), regions=("distalIG",), flank=2)
+    assert [p.name for p in trinuc_noncds_fits] == ["trinucleotide_lh_gapflank_6bpomitted.pickle"] * 2
+    paths = constraint.table_paths(tmp_path, "trinuc", flank=2)
+    assert paths["mean_sem"].name == "trinuc_constraint_mean_sem_gapflank_2bpomitted.csv"

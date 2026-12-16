@@ -18,6 +18,14 @@ The neutral ``intergenicAR`` matrix is one of two fits (``neutral``):
 The ``IGAR`` rows of the ``quality`` ENS table hold the same ENS as the table of
 ``ud quality ens-spscore`` (``trinuc_ENS_spscore_*.csv``), which lists the neutral fit alone.
 
+``flank`` is the gap flank of stage 3. The fits and alignment lengths of the non-cds regions,
+intergenicAR included, are those of that flank, and the tables carry its label at the end of the
+name (``<label>_ENS_gapflank_<x>bpomitted.csv``); cds is the fit of stage 1 in every case. With the
+``main`` neutral the regions and the neutral reference went through the same filter. The ``quality``
+neutral is no longer used (2026-12-15): it pairs regions filtered with the gap flank with an
+intergenicAR filtered by sp_score windows. ``flank=None`` names the tables of the filter without
+a flank, which ``ud uobs`` still reads (docs/todo.md).
+
 The ENS and constraint tables hold every chromosome of the run (1-22 and X by default) with the
 constraint as computed. The mean/SEM table, and U_obs (``ud uobs``), use the constraint of
 :func:`used_constraint`: chromosomes 1-22 only, a negative constraint counted as 0.
@@ -38,6 +46,7 @@ from estimating_ud.regions import (
     AUTOSOMES,
     CHROMOSOMES_NO_Y,
     CONSTRAINT_REGIONS,
+    GAP_FLANK,
     NEUTRAL_REGION,
     QUALITY_THRESHOLD,
     QUALITY_WINDOW,
@@ -45,6 +54,7 @@ from estimating_ud.regions import (
     SUBMODELS,
     alnstat_path,
     fit_pickle,
+    gapflank_label,
     quality_pickle,
 )
 
@@ -76,9 +86,13 @@ def table_paths(
     neutral: str = "main",
     window: int = QUALITY_WINDOW,
     threshold: float = QUALITY_THRESHOLD,
+    flank: int | None = None,
 ) -> dict[str, Path]:
-    """The ENS, constraint and mean/SEM tables of one submodel and neutral reference."""
-    tag = neutral_tag(check_neutral(neutral, submodel), window, threshold)
+    """The ENS, constraint and mean/SEM tables of one submodel, neutral reference and gap flank.
+
+    Without ``flank`` they are the tables of the filter without a flank.
+    """
+    tag = neutral_tag(check_neutral(neutral, submodel), window, threshold) + gapflank_label(flank)
     label = RESULTS_LABEL[submodel]
     return {
         "ens": Path(tables_dir) / f"{label}_ENS{tag}.csv",
@@ -96,8 +110,8 @@ def parse_alignment_length(s: str, fmt: str = "{:.6e}") -> str:
     return fmt.format(float(m.group(1)))
 
 
-def get_aln_length(data_root: Path, region: str, chrm: str, submodel: str) -> str:
-    return parse_alignment_length(alnstat_path(data_root, region, chrm, submodel).read_text().strip())
+def get_aln_length(data_root: Path, region: str, chrm: str, submodel: str, flank: int | None = None) -> str:
+    return parse_alignment_length(alnstat_path(data_root, region, chrm, submodel, flank).read_text().strip())
 
 
 def trinuc_alphabet():
@@ -105,8 +119,8 @@ def trinuc_alphabet():
     return cogent3.get_moltype("dna").alphabet.get_kmer_alphabet(3)
 
 
-def load_fit(data_root: Path, region: str, chrm: str, submodel: str):
-    with open(fit_pickle(data_root, region, chrm, submodel), "rb") as infile:
+def load_fit(data_root: Path, region: str, chrm: str, submodel: str, flank: int | None = None):
+    with open(fit_pickle(data_root, region, chrm, submodel, flank), "rb") as infile:
         return pickle.load(infile)
 
 
@@ -144,8 +158,11 @@ def neutral_edge(
     neutral: str = "main",
     window: int = QUALITY_WINDOW,
     threshold: float = QUALITY_THRESHOLD,
+    flank: int | None = GAP_FLANK,
 ):
     """(motif probabilities, Human-edge rate matrix, alignment length) of the neutral intergenicAR fit.
+
+    ``flank`` selects the stage 4 fit of the ``main`` neutral; the ``quality`` fit has none.
 
     The length is the formatted text of the ``_alnstat.txt`` file for ``main`` and the length of
     the alignment kept in the pickle, an integer, for ``quality``: no ``_alnstat.txt`` is written
@@ -157,8 +174,8 @@ def neutral_edge(
             igar = pickle.load(infile)
         aln_length = len(igar.alignment)
     else:
-        igar = load_fit(data_root, NEUTRAL_REGION, chrm, submodel)
-        aln_length = get_aln_length(data_root, NEUTRAL_REGION, chrm, submodel)
+        igar = load_fit(data_root, NEUTRAL_REGION, chrm, submodel, flank)
+        aln_length = get_aln_length(data_root, NEUTRAL_REGION, chrm, submodel, flank)
     mprobs, Q = human_edge(igar)
     return mprobs, Q, aln_length
 
@@ -171,13 +188,14 @@ def compute(
     neutral: str = "main",
     window: int = QUALITY_WINDOW,
     threshold: float = QUALITY_THRESHOLD,
+    flank: int | None = GAP_FLANK,
 ):
-    """Return (ENS table, constraint table) as DataFrames for one submodel and neutral reference."""
+    """Return (ENS table, constraint table) as DataFrames for one submodel, neutral reference and gap flank."""
     check_neutral(neutral, submodel)
     alphabet = trinuc_alphabet()
     rows_ens, rows_constraint = [], []
     for chrm in chromosomes:
-        mprobs_igar, Q_igar, igar_length = neutral_edge(data_root, chrm, submodel, neutral, window, threshold)
+        mprobs_igar, Q_igar, igar_length = neutral_edge(data_root, chrm, submodel, neutral, window, threshold, flank)
         rows_ens.append(
             {
                 "Region": "IGAR",
@@ -188,8 +206,8 @@ def compute(
             }
         )
         for region in regions:
-            aln_length = get_aln_length(data_root, region, chrm, submodel)
-            ENS, ENS_igar = region_ens(load_fit(data_root, region, chrm, submodel), region, submodel, Q_igar, alphabet)
+            aln_length = get_aln_length(data_root, region, chrm, submodel, flank)
+            ENS, ENS_igar = region_ens(load_fit(data_root, region, chrm, submodel, flank), region, submodel, Q_igar, alphabet)
             rows_ens.append({"Region": region, "Chromosome": chrm, "selfQ": 1, "ENS": ENS, "aln_length": aln_length})
             rows_ens.append({"Region": region, "Chromosome": chrm, "selfQ": 0, "ENS": ENS_igar, "aln_length": aln_length})
             rows_constraint.append({"Region": region, "Chromosome": chrm, "Constraint": calculate_constraint(ENS, ENS_igar)})
@@ -244,8 +262,11 @@ def run(
     neutral: str = "main",
     window: int = QUALITY_WINDOW,
     threshold: float = QUALITY_THRESHOLD,
+    flank: int | None = GAP_FLANK,
 ) -> list[Path]:
     """Write the ENS, constraint and mean/SEM tables of every submodel; return their paths.
+
+    The tables are those of the fits of ``flank`` and carry its label.
 
     ``submodels`` defaults to both for the ``main`` neutral reference and to the trinucleotide
     model for ``quality``, which has no other. The mean/SEM table is that of
@@ -259,8 +280,8 @@ def run(
     tables_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for submodel in submodels:
-        ens, constraint = compute(data_root, submodel, chromosomes, neutral=neutral, window=window, threshold=threshold)
-        paths = table_paths(tables_dir, submodel, neutral, window, threshold)
+        ens, constraint = compute(data_root, submodel, chromosomes, neutral=neutral, window=window, threshold=threshold, flank=flank)
+        paths = table_paths(tables_dir, submodel, neutral, window, threshold, flank)
         ens.to_csv(paths["ens"], index=False)
         constraint.to_csv(paths["constraint"], index=False)
         stats = constraint_mean_sem(constraint)

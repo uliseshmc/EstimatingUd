@@ -7,6 +7,12 @@ rewritten on 2026-12-08, also with an AI assistant, to describe the calculation 
 now. The section names "Chunk 1" to "Chunk 6" and the decision numbers are kept, because the code
 and the other documents refer to them. Chunk 6 is still open.
 
+Note of 2026-12-15: wherever this document says the constraint is the one of `ud constraint
+--neutral quality`, that is the code as it is, not the method any more. The user decided on
+2026-12-15 that the quality-aligned intergenicAR is no longer the neutral reference; `ud uobs` is to
+read the table of `ud constraint`, and that change is not made (`docs/todo.md`, first entry of
+"Analysis decisions still open"). The U_obs values quoted here are of the quality neutral.
+
 ## The calculation in one view
 
 | What is computed | Where in the code | Command | What it writes |

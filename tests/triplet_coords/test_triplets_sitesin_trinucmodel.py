@@ -1,7 +1,10 @@
 """Tests of ``ud triplets-sitesin-trinucmodel`` on a made-up chromosome (docs/human_seqtodo_plan.md, chunk 6).
 
-The raw fragments are written here; the filtered alignments they are compared with are written by
-the real stages 1 and 3. What the stage must count is worked out a second way, base by base: a
+The raw fragments are written here. The filtered cds alignment they are compared with is written by
+the real stage 1; those of the other regions by the filter stage 3 used until 2026-12-15
+(``omit_degenerates`` on the whole fragment), which :func:`filter_without_a_flank` runs here: the
+command still reads the alignments of that filter (docs/todo.md), and stage 3 no longer writes
+them. What the stage must count is worked out a second way, base by base: a
 position is in a piece with its neighbour when both are kept by the filter, lie in the same block,
 are next to each other on the genome and are read in the same direction; the trinucleotides of a
 piece are then read off the chromosome itself.
@@ -18,7 +21,8 @@ from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import genic_coords as gc
 from estimating_ud import regions
 from estimating_ud import triplet_counts as tn
-from estimating_ud.stages import align_cds, filter_noncds
+from estimating_ud import apps
+from estimating_ud.stages import _common, align_cds
 from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
 
 CHRM = "22"
@@ -175,10 +179,24 @@ def write_raw(root, sequence, seed=3):
     raw("distalIG", f"homo_sapiens-{CHRM}-3500-3900-1.fa", fragment(sequence, 3650, 3900, -1, rng, masked=(10, 14), chimp_n=120))
 
 
+def filter_without_a_flank(root, region):
+    """``trinucleotide_filtered.fa`` of a non-cds region as stage 3 wrote it until 2026-12-15."""
+    from cogent3 import get_app
+
+    app = get_app("load_aligned", moltype="dna") + apps.renamer_noncds_aligned() + _common.omit_degenerates("trinuc")
+    alns = _common.concat_completed(app, _common.open_fasta_store(regions.raw_dir(root, region, CHRM)))
+    file_out = regions.filtered_fasta(root, region, CHRM, "trinuc")
+    file_out.parent.mkdir(parents=True, exist_ok=True)
+    alns.write(str(file_out))
+    regions.write_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc"), len(alns))
+
+
 def filter_with_the_pipeline(root):
-    """``trinucleotide_filtered.fa`` of every tested region, written by stages 1 and 3."""
+    """``trinucleotide_filtered.fa`` of every tested region: stage 1, and the earlier filter of stage 3."""
     align_cds.run(CHRM, "trinuc", root)
-    filter_noncds.run(CHRM, "trinuc", root, regions=tuple(r for r in TESTED if r != "cds"))
+    for region in TESTED:
+        if region != "cds":
+            filter_without_a_flank(root, region)
 
 
 @pytest.fixture(scope="module")

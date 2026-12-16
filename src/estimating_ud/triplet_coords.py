@@ -6,19 +6,27 @@ annotation of ``<data root>/install`` are used here, and no sequence, alignment 
 read to build the blocks. The trinucleotides of the blocks are counted in a later step.
 
 Each region is the set of positions ``eti alignments`` left unmasked when the region was extracted
-for the constraint (``scripts/download/<region>.sh``):
+for the constraint (``scripts/download/<region>.sh``, the calls of 2026-12-14):
 
 ==============  ===================================================================================
 cds             ``cds`` of :func:`estimating_ud.genic_coords.build_partition`; repeats are not removed
 utr5, utr3      the same classes of the partition, minus the repeats of ``allAR_1column.txt``
 introns         ``introns`` of the partition, minus the repeats of ``exons_allAR_1column.txt``
 intronsAR       the repeats of ``focalAR_1column.txt`` inside ``introns`` of the partition
-proximal5IG,    the classes of :func:`estimating_ud.intergenic_coords.build_intergenic`, minus the
-proximal3IG,    repeats of ``allAR_1column.txt``
-distalIG
-intergenicAR    the repeats of ``focalAR_1column.txt`` in the intergenic sequence
+proximal5IG,    the classes of :func:`estimating_ud.intergenic_coords.build_intergenic`, minus what
+proximal3IG,    ``RNA_allAR_1column.txt`` masks: the genes of its RNA biotypes, each from its start
+distalIG        to its stop, and its repeats
+intergenic_RNA  the table of :func:`estimating_ud.rna_coords.build_intergenic_rna` (the transcripts
+                of those RNA genes outside the protein-coding gene spans, without the exons of
+                genes of other biotypes), minus the repeats of ``allAR_1column.txt``
+intergenicAR    the repeats of ``focalAR_1column.txt`` in the intergenic sequence, RNA genes included
 other           every position of the chromosome in none of the regions above
 ==============  ===================================================================================
+
+The RNA genes leave the three intergenic regions and are a region of their own since 2026-12-16;
+before, the three were built with ``allAR_1column.txt`` and held them. What the RNA list masks
+between the protein-coding genes is the RNA table plus the exons removed from it (pseudogenes, TEC,
+IG/TR); those exons are in ``other``. :func:`build_blocks` refuses a chromosome where that is not so.
 
 Decisions taken 2026-12-07 (recorded in the plan):
 
@@ -29,11 +37,15 @@ Decisions taken 2026-12-07 (recorded in the plan):
    pieces of genes on different strands stay separate blocks even when they touch. Blocks of every
    other region carry 1: they are read on the plus strand. So are the strand-0 blocks
    (:mod:`estimating_ud.triplet_counts`); each is one block, so its positions are counted once.
+   ``intergenic_RNA`` is read on the plus strand too, as the introns are (taken 2026-12-16).
 
 The repeats of a list file are found with the query ``eti`` itself builds when it masks an
 alignment (``ensembl_tui._annotation._select_records_sql`` on ``repeat_view``): a name of the list
-selects every repeat whose ``repeat_type`` contains it, ignoring case. Every interval is 0-based
-and half-open, ``[start, stop)``, in plus-strand genome coordinates, as stored by ``eti install``.
+selects every repeat whose ``repeat_type`` contains it, ignoring case. A name that is a gene biotype
+of the install is not looked up among the repeats: it selects the genes of exactly that biotype
+(``gene_attr``, case included) and masks each from its start to its stop. Only the Human annotation
+is read, while the extraction masks every species from its own. Every interval is 0-based and
+half-open, ``[start, stop)``, in plus-strand genome coordinates, as stored by ``eti install``.
 
 Stretches of ``N`` are not removed here, because no sequence is read: they are cut out of the
 blocks when the trinucleotides are counted.
@@ -61,6 +73,7 @@ from estimating_ud.genic_coords import (
     total,
 )
 from estimating_ud.intergenic_coords import PROXIMAL_DISTANCE, build_intergenic, check_partition
+from estimating_ud.rna_coords import RNA_BIOTYPES, build_intergenic_rna, genes_with_all_exons
 
 REGIONS = (
     "cds",
@@ -71,12 +84,14 @@ REGIONS = (
     "proximal5IG",
     "proximal3IG",
     "distalIG",
+    "intergenic_RNA",
     "intergenicAR",
     "other",
 )
 STRANDED_REGIONS = ("cds", "utr5", "utr3")  # read in the direction of their gene (decision 4)
 
 ALL_REPEATS = "allAR_1column.txt"
+RNA_AND_REPEATS = "RNA_allAR_1column.txt"
 EXONS_AND_REPEATS = "exons_allAR_1column.txt"
 FOCAL_REPEATS = "focalAR_1column.txt"
 # the list file each region was extracted with; cds was extracted with none
@@ -85,16 +100,25 @@ MASK_LIST = {
     "utr3": ALL_REPEATS,
     "introns": EXONS_AND_REPEATS,
     "intronsAR": FOCAL_REPEATS,
-    "proximal5IG": ALL_REPEATS,
-    "proximal3IG": ALL_REPEATS,
-    "distalIG": ALL_REPEATS,
+    "proximal5IG": RNA_AND_REPEATS,
+    "proximal3IG": RNA_AND_REPEATS,
+    "distalIG": RNA_AND_REPEATS,
+    "intergenic_RNA": ALL_REPEATS,
     "intergenicAR": FOCAL_REPEATS,
 }
-MASK_LISTS = (ALL_REPEATS, EXONS_AND_REPEATS, FOCAL_REPEATS)
+MASK_LISTS = (ALL_REPEATS, RNA_AND_REPEATS, EXONS_AND_REPEATS, FOCAL_REPEATS)
 # names of a list that eti looks up among the genes, not among the repeats. The intron list must
-# hold exactly these two (the introns of the partition already exclude canonical exons and CDS);
-# the other lists must hold none, because no rule above removes gene features from their regions.
-GENE_NAMES = {ALL_REPEATS: set(), EXONS_AND_REPEATS: {"mrna", "cds"}, FOCAL_REPEATS: set()}
+# hold exactly ``mrna`` and ``cds`` (the introns of the partition already exclude canonical exons
+# and CDS). The RNA list must hold, of the gene biotypes of the Human install, exactly the ten the
+# intergenic RNA class is made of: a biotype more would be masked out of the three intergenic
+# regions and fall into ``other``, a biotype less would be in two regions. The other lists must hold none,
+# because no rule above removes gene features from their regions.
+GENE_NAMES = {
+    ALL_REPEATS: frozenset(),
+    RNA_AND_REPEATS: frozenset(RNA_BIOTYPES),
+    EXONS_AND_REPEATS: frozenset({"mrna", "cds"}),
+    FOCAL_REPEATS: frozenset(),
+}
 
 
 class Block(NamedTuple):
@@ -107,6 +131,19 @@ class Block(NamedTuple):
     @property
     def length(self) -> int:
         return self.stop - self.start
+
+
+class RnaMask(NamedTuple):
+    """The RNA genes of one chromosome, as the extraction sees them. Each field is a list of intervals.
+
+    ``gene_spans`` is what the RNA list masks in the three intergenic regions; the two other fields
+    are the intergenic RNA class of :mod:`estimating_ud.rna_coords`. :func:`build_blocks` refuses
+    them unless they are the same positions between the protein-coding genes.
+    """
+
+    gene_spans: Sequence[Interval]  # every gene of the RNA biotypes, from its start to its stop
+    intergenic_rna: Sequence[Interval]  # the table of the class, repeats not yet removed
+    removed: Sequence[Interval]  # exons of genes of other biotypes cut out of the table: in no class
 
 
 # ---------------------------------------------------------------- the repeats of a list file
@@ -156,23 +193,50 @@ def repeat_intervals(conn, seqid: str, names: Iterable[str]) -> list[Interval]:
     return merge(found)
 
 
+def gene_span_intervals(conn, seqid: str, biotypes: Iterable[str]) -> list[Interval]:
+    """Merged spans, on one chromosome, of the genes ``eti`` masks for the gene biotype names ``biotypes``.
+
+    ``conn`` is a duckdb connection holding ``gene_attr`` (``Annotations.genes.conn``). A biotype is
+    matched exactly, and a gene is masked from its start to its stop, introns included
+    (``ensembl_tui._annotation.gene_from_gene_record``).
+    """
+    from ensembl_tui._annotation import _select_records_sql
+
+    found: list[Interval] = []
+    for biotype in biotypes:
+        sql = _select_records_sql(
+            table_name="gene_attr",
+            equals_conds={"seqid": str(seqid), "biotype": biotype},
+            columns=("start", "stop"),
+        )
+        found.extend((min(int(start), int(stop)), max(int(start), int(stop))) for start, stop in conn.sql(sql).fetchall())
+    return merge(found)
+
+
 def load_repeats(
     conn,
     seqid: str,
     list_dir: Path,
     gene_biotypes: Iterable[str] = (),
 ) -> dict[str, list[Interval]]:
-    """Repeat positions of one chromosome under each of the three list files in ``list_dir``.
+    """Repeat positions of one chromosome under each of the four list files in ``list_dir``.
 
-    Refuses a list whose gene names are not the ones the region rules assume (:data:`GENE_NAMES`).
+    ``gene_biotypes`` are the gene biotypes of the install (``Annotations.biotypes.distinct``): they
+    decide which names of a list ``eti`` looks up among the genes. Refuses a list whose gene names
+    are not the ones the region rules assume (:data:`GENE_NAMES`); a gene biotype is compared with
+    its case, as ``eti`` matches it, and ``cds`` and ``mrna`` without. Refuses the RNA list unless
+    it selects the repeats of ``allAR_1column.txt``: the intergenic RNA class is extracted with that
+    list, so a repeat masked in the three intergenic regions only would fall into ``other``.
     """
+    from ensembl_tui._annotation import is_derived_biotype
+
     gene_biotypes = set(gene_biotypes)
     by_name: dict[str, list[Interval]] = {}  # the lists share most names; query each once
     repeats = {}
     for filename in MASK_LISTS:
         path = Path(list_dir) / filename
         gene_names, repeat_names = split_mask_names(read_mask_list(path), gene_biotypes)
-        if {name.lower() for name in gene_names} != GENE_NAMES[filename]:
+        if {name.lower() if is_derived_biotype(name) else name for name in gene_names} != GENE_NAMES[filename]:
             msg = (
                 f"{path} names the gene features {sorted(gene_names)}, but the regions extracted with "
                 f"it are built assuming {sorted(GENE_NAMES[filename])}"
@@ -182,7 +246,28 @@ def load_repeats(
             if name not in by_name:
                 by_name[name] = repeat_intervals(conn, seqid, [name])
         repeats[filename] = merge(interval for name in repeat_names for interval in by_name[name])
+    if repeats[RNA_AND_REPEATS] != repeats[ALL_REPEATS]:
+        differ = total(subtract(repeats[RNA_AND_REPEATS], repeats[ALL_REPEATS])) + total(
+            subtract(repeats[ALL_REPEATS], repeats[RNA_AND_REPEATS])
+        )
+        msg = (
+            f"{Path(list_dir) / RNA_AND_REPEATS} selects other repeats than {ALL_REPEATS} on chromosome "
+            f"{seqid} ({differ} positions differ); the three intergenic regions and the intergenic RNA "
+            "class would not be masked alike"
+        )
+        raise ValueError(msg)
     return repeats
+
+
+def load_rna(conn, seqid: str, genes: Iterable[Gene]) -> RnaMask:
+    """The RNA genes of one chromosome: what the RNA list masks, and the intergenic RNA class.
+
+    ``conn`` holds ``gene_attr`` and ``transcript_attr`` and ``genes`` are the protein-coding genes of
+    the chromosome. The gene spans are read as ``eti`` reads them (:func:`gene_span_intervals`); the
+    class is built by :func:`estimating_ud.rna_coords.build_intergenic_rna`, as for ``ud rna-coords``.
+    """
+    part = build_intergenic_rna(genes_with_all_exons(conn, seqid), build_partition(genes).genes_merged)
+    return RnaMask(gene_span_intervals(conn, seqid, RNA_BIOTYPES), part.intergenic_rna, part.removed)
 
 
 # ---------------------------------------------------------------- one chromosome
@@ -209,13 +294,16 @@ def build_blocks(
     genes: Iterable[Gene],
     chrom_length: int,
     repeats: dict[str, Sequence[Interval]],
+    rna: RnaMask,
     distance: int = PROXIMAL_DISTANCE,
 ) -> dict[str, list[Block]]:
     """Blocks of every region of one chromosome, sorted by position.
 
-    ``genes`` are the protein-coding genes of the chromosome and ``repeats`` the repeat positions
-    under each list file (:func:`load_repeats`). The blocks are checked with :func:`check_blocks`
-    before they are returned: the regions share no position and together are the whole chromosome.
+    ``genes`` are the protein-coding genes of the chromosome, ``repeats`` the repeat positions
+    under each list file (:func:`load_repeats`) and ``rna`` its RNA genes (:func:`load_rna`). ``rna``
+    has no default: blocks built without it would be those of the extraction before 2026-12-14.
+    The blocks are checked with :func:`check_blocks` before they are returned: the regions share no
+    position and together are the whole chromosome.
     """
     genes = list(genes)
     part = build_partition(genes)
@@ -226,7 +314,22 @@ def build_blocks(
     inter = build_intergenic(genes, chrom_length, distance)
     check_partition(inter)
     intergenic = {name: merge(intervals) for name, intervals in inter.classes().items()}
+    all_intergenic = merge(inter.intergenic)
     masked = {region: merge(repeats[filename]) for region, filename in MASK_LIST.items()}
+
+    # What the RNA list masks between the protein-coding genes must be the intergenic RNA class and
+    # the exons cut out of it, or a position would leave the three regions for ``other`` unseen.
+    rna_spans = intersect(all_intergenic, merge(rna.gene_spans))
+    rna_table, rna_removed = merge(rna.intergenic_rna), merge(rna.removed)
+    rna_class = merge([*rna_table, *rna_removed])
+    differ = total(subtract(rna_spans, rna_class)) + total(subtract(rna_class, rna_spans))
+    if differ or total(intersect(rna_table, rna_removed)):
+        msg = (
+            f"the RNA genes span {total(rna_spans)} intergenic positions, the intergenic RNA table and "
+            f"the exons removed from it hold {total(rna_table)} and {total(rna_removed)}; "
+            f"{differ} positions are in one and not in the other"
+        )
+        raise RuntimeError(msg)
 
     cds_plus = merge(iv for gene in genes if gene.strand == 1 for iv in gene.cds)
     cds_minus = merge(iv for gene in genes if gene.strand == -1 for iv in gene.cds)
@@ -238,10 +341,11 @@ def build_blocks(
     unstranded = {
         "introns": subtract(part.introns, masked["introns"]),
         "intronsAR": intersect(part.introns, masked["intronsAR"]),
-        "proximal5IG": subtract(intergenic["proximal5"], masked["proximal5IG"]),
-        "proximal3IG": subtract(intergenic["proximal3"], masked["proximal3IG"]),
-        "distalIG": subtract(intergenic["distal"], masked["distalIG"]),
-        "intergenicAR": intersect(merge(inter.intergenic), masked["intergenicAR"]),
+        "proximal5IG": subtract(subtract(intergenic["proximal5"], masked["proximal5IG"]), rna_spans),
+        "proximal3IG": subtract(subtract(intergenic["proximal3"], masked["proximal3IG"]), rna_spans),
+        "distalIG": subtract(subtract(intergenic["distal"], masked["distalIG"]), rna_spans),
+        "intergenic_RNA": subtract(rna_table, masked["intergenic_RNA"]),
+        "intergenicAR": intersect(all_intergenic, masked["intergenicAR"]),
     }
     assigned = merge(
         [(block.start, block.stop) for region in blocks.values() for block in region]
@@ -338,7 +442,7 @@ def chromosome_blocks(
     """Blocks of every region of one chromosome of the install.
 
     ``annot`` is the annotation of the Human genome (:func:`open_install`) and ``list_dir`` the
-    folder holding the three ``*_1column.txt`` list files (the data root).
+    folder holding the four ``*_1column.txt`` list files of :data:`MASK_LISTS` (the data root).
     """
     genes = genes_from_connection(annot.genes.conn, seqid)  # protein-coding genes only
     if not genes:
@@ -346,10 +450,11 @@ def chromosome_blocks(
         raise ValueError(msg)
     repeats = load_repeats(annot.repeats.conn, seqid, list_dir, annot.biotypes.distinct)
     try:
-        return build_blocks(genes, chrom_length, repeats, distance)
-    except RuntimeError as error:
+        rna = load_rna(annot.genes.conn, seqid, genes)
+        return build_blocks(genes, chrom_length, repeats, rna, distance)
+    except (ValueError, RuntimeError) as error:
         msg = f"chromosome {seqid}: refusing to return blocks: {error}"
-        raise RuntimeError(msg) from error
+        raise type(error)(msg) from error
 
 
 # ---------------------------------------------------------------- the report

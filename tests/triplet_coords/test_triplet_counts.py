@@ -10,7 +10,7 @@ from estimating_ud import genic_coords as gc
 from estimating_ud import triplet_coords as tc
 from estimating_ud import triplet_counts as tn
 
-from .test_triplet_coords import DISTANCE, GENES, LENGTH, repeats_of
+from .test_triplet_coords import DISTANCE, GENES, LENGTH, NO_RNA, RNA, repeats_of
 
 B = tc.Block
 
@@ -96,7 +96,7 @@ def test_intron_of_a_minus_strand_gene_is_not_reversed():
     # one minus-strand gene: exons 0-6 and 12-18, both coding, the intron between them
     sequence = "ATGAAA" + "CCGTAG" + "GGATCC" + "ACACACGTGTGT"
     gene = gc.Gene("M", "22", 0, 18, -1, ((0, 6), (12, 18)), ((0, 6), (12, 18)))
-    blocks = tc.build_blocks([gene], len(sequence), dict.fromkeys(tc.MASK_LISTS, []), 3)
+    blocks = tc.build_blocks([gene], len(sequence), dict.fromkeys(tc.MASK_LISTS, []), NO_RNA, 3)
     assert blocks["cds"] == [B(0, 6, -1), B(12, 18, -1)] and blocks["introns"] == [B(6, 12, 1)]
     assert table(sequence, blocks["introns"][0]) == ({"CCG": 1, "CGT": 1, "GTA": 1, "TAG": 1}, 6)  # as stored
     assert table(sequence, blocks["cds"][0]) == ({"TTT": 1, "TTC": 1, "TCA": 1, "CAT": 1}, 6)  # TTTCAT
@@ -110,7 +110,7 @@ def test_every_base_of_a_chromosome_is_counted_once():
         letters[start:stop] = "N" * (stop - start)
     sequence = "".join(letters)
     codes = tn.encode(sequence)
-    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), DISTANCE)
+    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), RNA, DISTANCE)
 
     times_counted = numpy.zeros(LENGTH, dtype=int)
     windows = strand_zero = 0

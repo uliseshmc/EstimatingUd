@@ -15,6 +15,8 @@ from estimating_ud.config import DATA_ENV, RESULTS_ENV, results_dir
 from estimating_ud.regions import (
     CHROMOSOMES,
     CHROMOSOMES_NO_Y,
+    GAP_FLANK,
+    METHYLATION_SITE_SAMPLES,
     NONCDS_REGIONS,
     QUALITY_THRESHOLD,
     QUALITY_WINDOW,
@@ -69,6 +71,18 @@ def data_root_option(f):
         required=True,
         type=click.Path(file_okay=False, exists=True, path_type=Path),
         help=f"Alignment download root. Defaults to ${DATA_ENV}.",
+    )(f)
+
+
+def gap_flank_option(f):
+    return click.option(
+        "--gap-flank",
+        "gap_flank",
+        default=GAP_FLANK,
+        show_default=True,
+        type=click.IntRange(min=0),
+        help="Alignment columns stage 3 removes on each side of every gap of a non-cds fragment. It names the "
+        "files read and written (_gapflank_<x>bpomitted); cds has no flank.",
     )(f)
 
 
@@ -186,16 +200,45 @@ def intergenic_coords(data_root, chromosomes, outdir, proximal_distance):
         click.echo(path)
 
 
+@main.command("rna-coords")
+@data_root_option
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    default=CHROMOSOMES,
+    help="Chromosome(s) to write; repeatable. Default: 1-22, X and Y.",
+)
+@click.option(
+    "--outdir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Where to write the tables. Defaults to <data root>/rna_coordinates.",
+)
+def rna_coords(data_root, chromosomes, outdir):
+    """Write the intergenic RNA tables read by eti alignments --ref_coords (after intergenic-coords)."""
+    from estimating_ud import rna_coords as stage
+
+    for path in stage.run(data_root, chromosomes, outdir, report=lambda line: click.echo(line, err=True)):
+        click.echo(path)
+
+
 @main.command("filter-noncds")
 @chrm_option
 @submodel_option
 @region_option(NONCDS_REGIONS)
+@gap_flank_option
 @data_root_option
-def filter_noncds(chrm, submodel, regions, data_root):
-    """Stage 3: filter every non-cds region (intergenic classes, intronsAR, utr5, utr3, introns)."""
+def filter_noncds(chrm, submodel, regions, gap_flank, data_root):
+    """Stage 3: filter every non-cds region (intergenic classes, intronsAR, utr5, utr3, introns, intergenic_RNA).
+
+    Nothing is kept within --gap-flank columns of a gap; the rest is filtered with omit_degenerates.
+    Writes the alignment, its length and the table of its kept stretches on the genome.
+    """
     from estimating_ud.stages import filter_noncds as stage
 
-    for path in stage.run(chrm, submodel, data_root, selected(regions, NONCDS_REGIONS)):
+    for path in stage.run(chrm, submodel, data_root, selected(regions, NONCDS_REGIONS), flank=gap_flank, report=click.echo):
         click.echo(path)
 
 
@@ -204,7 +247,7 @@ def filter_noncds(chrm, submodel, regions, data_root):
 @region_option(REGIONS)
 @data_root_option
 def human_seq(chrm, regions, data_root):
-    """Concatenate the Human sequence of all nine regions (writes human_seq.fa)."""
+    """Concatenate the Human sequence of every region of regions.REGIONS (writes human_seq.fa)."""
     from estimating_ud.stages import human_seq as stage
 
     for path in stage.run(chrm, data_root, selected(regions, REGIONS)):
@@ -236,19 +279,219 @@ def human_triplets(chrm, data_root):
     "--cpg-windows-only",
     is_flag=True,
     help="For small windows, and --window 1 for the individual CpG sites: write only the windows where a "
-    "sample lists a CpG, as the mean_cpgwindows table (with min_reads), and no per-sample table.",
+    "sample lists a CpG, as the mean_cpgwindows table (with min_reads), and no per-sample table. With "
+    "--window 1 the value of a group is the mean of its samples that have reads at the site.",
 )
 @data_root_option
 def methylation_windows(chrm, windows, cpg_windows_only, data_root):
     """Weighted average sperm CpG methylation per genomic window: per sample, and the plain mean of the samples.
 
-    Reads <data root>/GSE222340_RAW.tar (docs/methylation_data.md) and writes three tables to
-    <data root>/methylation_coordinates/. Positions are those of the files, not GRCh38.
+    Reads <data root>/methylation_coordinates/GSE222340_RAW.tar (docs/methylation_data.md) and writes
+    three tables to <data root>/methylation_coordinates/intermediate_files/bychromosome/. Positions are those of the
+    files, not GRCh38.
     """
     from estimating_ud.stages import methylation_windows as stage
 
     paths = stage.run(chrm, data_root, window=windows, report=click.echo, cpg_windows_only=cpg_windows_only)
     for path in paths:
+        click.echo(path)
+
+
+@main.command("methylation-cpg-sites")
+@data_root_option
+def methylation_cpg_sites(data_root):
+    """Every CpG site of chromosomes 1-22, X and Y in one table per group of samples: all 20 (ab), a and b.
+
+    Needs ud methylation-windows --window 1 --cpg-windows-only for every chromosome. Writes
+    <data root>/methylation_coordinates/intermediate_files/methylation_CpGsites_{ab,a,b}_CHM13.csv: chromosome, position
+    (T2T-CHM13), samples_with_reads, min_reads, reads and methylation, the mean of the samples of the
+    group that have reads at the site.
+    """
+    from estimating_ud.stages import methylation_windows as stage
+
+    for path in stage.write_cpg_sites(data_root, report=click.echo):
+        click.echo(path)
+
+
+@main.command("methylation-liftover")
+@data_root_option
+@results_option
+def methylation_liftover(data_root, results):
+    """The CpG sites of methylation_CpGsites_{ab,a,b}_CHM13.csv on GRCh38, with liftOver and the T2T chain file.
+
+    Reads <data root>/methylation_coordinates/liftover_data/{liftOver,chm13v2-grch38.chain}. Keeps a
+    site if it lands on chromosomes 1-22, X or Y as two adjacent bases that are CG in the installed
+    GRCh38, and no other site is lifted onto either base. The three tables list the same sites, which
+    are lifted once. Writes methylation_CpGsites_{ab,a,b}_GRCh38.csv beside the CHM13 tables, the
+    unmapped and the dropped sites in liftover_data/, and methylation_liftover_summary.csv in the
+    results tables. Stops, writing nothing, if fewer than 90% of the lifted sites are CG.
+    """
+    from estimating_ud.stages import methylation_liftover as stage
+
+    for path in stage.run(data_root, tables_dir_of(results), report=click.echo):
+        click.echo(path)
+
+
+@main.command("methylation-cpg-regions")
+@click.option(
+    "--samples",
+    type=click.Choice(list(METHYLATION_SITE_SAMPLES)),
+    default="a",
+    show_default=True,
+    help="The methylation table to read: all 20 samples (ab), time point a or time point b.",
+)
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    help="For a trial: only these chromosomes; repeatable, and needs --out-dir. Default: 1-22, X and Y.",
+)
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="For a trial: write the table and its summary to this folder, not to the data store.",
+)
+@data_root_option
+def methylation_cpg_regions(samples, chromosomes, out_dir, data_root):
+    """Every CpG of the installed GRCh38 genome with its genomic region and its sperm methylation.
+
+    One row per CG of the plus strand of chromosomes 1-22, X and Y: the 0-based position of the C, the
+    region of the C and of the G (the eleven regions of triplet_coords), and samples_with_reads,
+    min_reads, reads and methylation of methylation_CpGsites_<samples>_GRCh38.csv, empty for a CpG that
+    table does not list. Writes <data root>/methylation_coordinates/CpGs_GRCh38_regions_methylation_<samples>.csv
+    and, beside it, <the same name>_summary.csv: the CpGs counted per chromosome and region. Stops,
+    writing nothing, if a site of the methylation table is not CG in the genome.
+    """
+    from estimating_ud.stages import methylation_cpg_regions as stage
+
+    paths = stage.run(data_root, samples=samples, chromosomes=chromosomes or None, report=click.echo, out_dir=out_dir)
+    for path in paths:
+        click.echo(path)
+
+
+@main.command("methylation-pooled-reads")
+@click.option(
+    "--samples",
+    type=click.Choice(list(METHYLATION_SITE_SAMPLES)),
+    default="a",
+    show_default=True,
+    help="The group of samples: all 20 (ab), time point a or time point b.",
+)
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    help="For a trial: only the sites of these GRCh38 chromosomes; repeatable, and needs --out-dir.",
+)
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="For a trial: write the table to this folder, not to the data store.",
+)
+@data_root_option
+def methylation_pooled_reads(samples, chromosomes, out_dir, data_root):
+    """Methylated reads and reads of every CpG site on GRCh38, added over the samples of a group.
+
+    Reads the sample files of <data root>/methylation_coordinates/GSE222340_RAW.tar again and places
+    each site on GRCh38 with methylation_CpGsites_<samples>_GRCh38.csv. Writes
+    methylation_CpGsites_<samples>_GRCh38_pooledreads.csv beside it: chromosome, position,
+    methylated_reads, reads. Stops, writing nothing, unless the reads equal those of that table at
+    every site.
+    """
+    from estimating_ud.stages import methylation_pooled_reads as stage
+
+    click.echo(stage.run(data_root, samples=samples, chromosomes=chromosomes or None, report=click.echo, out_dir=out_dir))
+
+
+@main.command("methylation-grch38-windows")
+@click.option(
+    "--samples",
+    type=click.Choice(list(METHYLATION_SITE_SAMPLES)),
+    default="a",
+    show_default=True,
+    help="The tables to read: all 20 samples (ab), time point a or time point b.",
+)
+@click.option("--window", default=1000, show_default=True, type=click.IntRange(min=1), help="Window size in bases.")
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    help="For a trial: only these chromosomes; repeatable, and needs --out-dir.",
+)
+@click.option(
+    "--pooled-reads",
+    "pooled",
+    type=click.Path(dir_okay=False, exists=True, path_type=Path),
+    default=None,
+    help="For a trial: the table of ud methylation-pooled-reads to read, in place of the one of the data store.",
+)
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="For a trial: write the table to this folder, not to the data store.",
+)
+@data_root_option
+def methylation_grch38_windows(samples, window, chromosomes, pooled, out_dir, data_root):
+    """Methylation of the CpGs of GRCh38 per genomic window: the mean of the CpGs, and methylated reads over reads.
+
+    Reads the tables of ud methylation-cpg-regions and ud methylation-pooled-reads. A window is
+    [start, stop), start a multiple of --window from 0 on each chromosome. methylation_mean_of_cpgs is
+    the plain mean of the CpGs of the window that have a value; methylation_pooled_reads is
+    methylated_reads / reads, every CpG and every sample of the window added up. Only windows that
+    hold a CpG of the genome are written, to
+    <data root>/methylation_coordinates/CpGs_GRCh38_methylation_<samples>_window<W>.csv.
+    """
+    from estimating_ud.stages import methylation_grch38_windows as stage
+
+    path = stage.run(
+        data_root, samples=samples, window=window, report=click.echo, out_dir=out_dir, chromosomes=chromosomes or None, pooled=pooled
+    )
+    click.echo(path)
+
+
+@main.command("methylation-level-windows")
+@click.option(
+    "--samples",
+    type=click.Choice(list(METHYLATION_SITE_SAMPLES)),
+    default="a",
+    show_default=True,
+    help="The window table to read: all 20 samples (ab), time point a or time point b.",
+)
+@click.option("--window", default=1000, show_default=True, type=click.IntRange(min=1), help="Window size, in bases, of the window table to read.")
+@click.option(
+    "--threshold",
+    default=0.5,
+    show_default=True,
+    type=click.FloatRange(min=0, max=1),
+    help="Low is a methylation_pooled_reads below it, high above it; a window at it is in neither table.",
+)
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="For a trial: write the two tables to this folder, not to the data store.",
+)
+@data_root_option
+def methylation_level_windows(samples, window, threshold, out_dir, data_root):
+    """Stretches of GRCh38 of low and of high methylation: consecutive windows joined (chromosome, start, stop).
+
+    Reads methylation_pooled_reads of the table of ud methylation-grch38-windows and writes
+    <data root>/methylation_coordinates/CpGs_lowmethylation_<samples>_windows.csv (windows below
+    --threshold) and CpGs_highmethylation_<samples>_windows.csv (above). Consecutive windows of one
+    chromosome are one row. A window at the threshold, without a value or without a CpG is in
+    neither and ends a stretch. Each file begins with lines from # that say the threshold and the
+    table it was computed from. With another --window or --threshold the names end in
+    _window<W>_threshold<T>.
+    """
+    from estimating_ud.stages import methylation_level_windows as stage
+
+    for path in stage.run(data_root, samples=samples, window=window, threshold=threshold, report=click.echo, out_dir=out_dir).values():
         click.echo(path)
 
 
@@ -270,12 +513,13 @@ def triplets_sitesin_trinucmodel(chrm, data_root):
 @chrm_option
 @submodel_option
 @region_option(REGIONS)
+@gap_flank_option
 @data_root_option
-def fit(chrm, submodel, regions, data_root):
+def fit(chrm, submodel, regions, gap_flank, data_root):
     """Stage 4: fit the substitution model of every region and pickle the result."""
     from estimating_ud.stages import fit as stage
 
-    for path in stage.run(chrm, submodel, data_root, selected(regions, REGIONS)):
+    for path in stage.run(chrm, submodel, data_root, selected(regions, REGIONS), flank=gap_flank):
         click.echo(path)
 
 
@@ -302,7 +546,8 @@ def fit(chrm, submodel, regions, data_root):
     default="main",
     show_default=True,
     help="Neutral intergenicAR fit: the stage 4 fit (main) or the fit of the sp_score-filtered "
-    "alignment written by ud quality fit-spscore (quality; trinuc only).",
+    "alignment written by ud quality fit-spscore (quality; trinuc only; no longer used: the other "
+    "regions are filtered with the gap flank and that alignment is not).",
 )
 @click.option(
     "--window", default=None, type=int, help=f"With --neutral quality: window of the fit. [default: {QUALITY_WINDOW}]"
@@ -313,8 +558,9 @@ def fit(chrm, submodel, regions, data_root):
     type=float,
     help=f"With --neutral quality: threshold of the fit. [default: {QUALITY_THRESHOLD}]",
 )
+@gap_flank_option
 @results_option
-def constraint(data_root, submodels, chromosomes, neutral, window, threshold, results):
+def constraint(data_root, submodels, chromosomes, neutral, window, threshold, gap_flank, results):
     """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/*.csv).
 
     The mean/SEM table averages chromosomes 1-22 with a negative constraint counted as 0, as ud uobs does.
@@ -327,7 +573,7 @@ def constraint(data_root, submodels, chromosomes, neutral, window, threshold, re
 
     window = QUALITY_WINDOW if window is None else window
     threshold = QUALITY_THRESHOLD if threshold is None else threshold
-    for path in stage.run(data_root, tables_dir_of(results), submodels, chromosomes, neutral, window, threshold):
+    for path in stage.run(data_root, tables_dir_of(results), submodels, chromosomes, neutral, window, threshold, flank=gap_flank):
         click.echo(path)
 
 

@@ -25,7 +25,7 @@ SM_REGIONS = list(blocks_sitesin_trinucmodel.REGIONS)
 def write_triplets(data_root, chrm, seed=0, region_order=None, triplets_off_by=0, sites=WG):
     """A count table of ``sites`` for one chromosome with random counts; returns {region: counts}.
 
-    Whole genome: ``human_triplets/chrm<chr>.csv``, ten regions. Sites in the trinucleotide model:
+    Whole genome: ``human_triplets/chrm<chr>.csv``, the eleven regions of ``triplet_coords``. Sites in the trinucleotide model:
     ``human_triplets_sitesin_trinucmodel/chrm<chr>.csv``, eight regions and an ``n_fragments`` column.
     """
     rng = random.Random(f"{seed}-{chrm}-{sites}")
@@ -50,7 +50,7 @@ def write_constraint(tables_dir, chromosomes, negative=("intronsAR", "2"), skip=
     rng = random.Random(7)
     rows = []
     for chrm in chromosomes:
-        for region in regions.CONSTRAINT_REGIONS:
+        for region in constraint_regions_with_ut():
             if (region, chrm) == skip:
                 continue
             value = -0.02 if (region, chrm) == negative else rng.uniform(0.01, 0.7)
@@ -62,8 +62,15 @@ def write_constraint(tables_dir, chromosomes, negative=("intronsAR", "2"), skip=
     return table
 
 
+def constraint_regions_with_ut():
+    """The regions of ``regions.CONSTRAINT_REGIONS`` that the U_T tables count, in its order: all but intergenic_RNA."""
+    return [region for region in regions.CONSTRAINT_REGIONS if region in regions.FIGURE_REGIONS]
+
+
 def test_region_vocabularies():
-    assert sorted(regions.FIGURE_REGIONS) == sorted(regions.CONSTRAINT_REGIONS)
+    # intergenic_RNA has a constraint and no U_T yet, so it is in no U_T or U_obs table
+    assert sorted([*regions.FIGURE_REGIONS, "intergenic_RNA"]) == sorted(regions.CONSTRAINT_REGIONS)
+    assert len(constraint_regions_with_ut()) == 8
     assert set(regions.FIGURE_REGIONS) < set(ALL_REGIONS)
     assert regions.AUTOSOMES == [str(i) for i in range(1, 23)]
 
@@ -150,7 +157,7 @@ def test_mutability_table(tmp_path):
     table = mutability.mutability_table(tmp_path, WG, chromosomes=("1", "2"))
     assert list(table.columns) == mutability.MUTABILITY_COLUMNS
     assert list(table["Region"]) == ALL_REGIONS * 2
-    assert list(table["Chromosome"]) == ["1"] * 10 + ["2"] * 10
+    assert list(table["Chromosome"]) == ["1"] * len(ALL_REGIONS) + ["2"] * len(ALL_REGIONS)
 
     model = oman_model.relative_mutability()
     weights = np.array([model[k] for k in TRINUCLEOTIDES])
@@ -173,12 +180,12 @@ def test_mutability_table_refuses_a_table_it_does_not_understand(tmp_path):
         mutability.mutability_table(tmp_path, WG, chromosomes=("3",))
 
 
-def test_mutation_rates_average_to_persite_mu_over_all_ten_regions(tmp_path):
+def test_mutation_rates_average_to_persite_mu_over_all_counted_regions(tmp_path):
     for chrm in ("1", "2"):
         write_triplets(tmp_path, chrm)
     table = mutability.mutability_table(tmp_path, WG, chromosomes=("1", "2"))
     rates = mutability.mutation_rates(table)
-    assert len(rates) == 20 and "UT" not in table.columns  # the input is not changed
+    assert len(rates) == 2 * len(ALL_REGIONS) and "UT" not in table.columns  # the input is not changed
     weighted = (rates["mean_mutation_rate"] * rates["numb_sites"]).sum() / rates["numb_sites"].sum()
     assert np.isclose(weighted, mutability.PERSITE_MU, rtol=1e-12)
     assert np.allclose(rates["UT"], 2 * rates["mean_mutation_rate"] * rates["numb_sites"], rtol=1e-15)
@@ -329,7 +336,7 @@ def test_sites_vocabulary():
     assert list(mutability.SITES) == [WG, SM] == list(cli.SITES_CHOICES)
     whole, model = mutability.sites_of(WG), mutability.sites_of(SM)
     assert (whole.label, model.label) == ("UTwholegenome", "sitesin_trinucmodel")
-    assert list(whole.regions) == ALL_REGIONS and len(whole.regions) == 10
+    assert list(whole.regions) == ALL_REGIONS and len(whole.regions) == 11
     assert list(model.regions) == SM_REGIONS and sorted(model.regions) == sorted(regions.FIGURE_REGIONS)
     assert whole.counts_csv("d", "3") != model.counts_csv("d", "3")
     assert uobs.counts_other_regions(WG) and not uobs.counts_other_regions(SM)

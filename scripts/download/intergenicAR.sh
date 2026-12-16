@@ -12,6 +12,9 @@
 # Submit from the repo root with scripts/submit.sh. Needs $DATA_HUMCHIMPORANGOR114/install
 # (eti install) and $DATA_HUMCHIMPORANGOR114/intergenic_coordinates/ written by `ud intergenic-coords`.
 # Ancestral repeats in all intergenic sequence (everything outside protein-coding gene spans); the rest is masked.
+# --strict_masking (since 2026-12, ensembl_tui 0.7.10): a record with no focal repeat in its own species'
+# annotation is masked whole; --mask_shadow alone left it entirely unmasked (docs/todo.md). A folder
+# extracted without it must be replaced, not added to.
 # A raw folder that already holds fragments is refused; submit with REPLACE_EXISTING=1 to have eti delete it first.
 
 source "$SLURM_SUBMIT_DIR/scripts/download/_env.sh"
@@ -19,6 +22,6 @@ source "$SLURM_SUBMIT_DIR/scripts/download/_env.sh"
 OUT="$DATA/intergenicAR/alldata_chrm${CHRM}"
 prepare_outdir "$OUT"
 eti alignments -i "$DATA/install" -od "$OUT" --align_name "10_primates.epo" --ref human \
-    --mask_shadow "$DATA/focalAR_1column.txt" --ref_coords "$DATA/intergenic_coordinates/chrom${CHRM}_intergenic.tsv" \
+    --mask_shadow "$DATA/focalAR_1column.txt" --strict_masking --ref_coords "$DATA/intergenic_coordinates/chrom${CHRM}_intergenic.tsv" \
     ${ETI_FORCE[@]+"${ETI_FORCE[@]}"}
 mask_report "$OUT"

@@ -12,7 +12,7 @@ from estimating_ud import triplet_coords as tc
 from estimating_ud import triplet_counts as tn
 from estimating_ud.stages import human_triplets
 
-from .test_triplet_coords import DISTANCE, EXPECTED, GENES, LENGTH, install, repeats_of
+from .test_triplet_coords import DISTANCE, EXPECTED, GENES, LENGTH, RNA, install, repeats_of
 
 B = tc.Block
 
@@ -60,7 +60,7 @@ def test_count_region_adds_tables_lengths_and_blocks():
 
 def test_count_chromosome_matches_the_letters():
     sequence = made_up_sequence()
-    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), DISTANCE)
+    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), RNA, DISTANCE)
     counts = tn.count_chromosome(tn.encode(sequence), blocks)
     assert tuple(counts) == tc.REGIONS
     for region, count in counts.items():
@@ -76,7 +76,7 @@ def test_count_chromosome_matches_the_letters():
 def test_count_chromosome_refuses_blocks_that_miss_or_repeat_bases():
     sequence = made_up_sequence()
     codes = tn.encode(sequence)
-    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), DISTANCE)
+    blocks = tc.build_blocks(GENES, LENGTH, repeats_of(), RNA, DISTANCE)
     missing = {**blocks, "other": blocks["other"][:-1]}  # 7350-7400 left out; 318 of the 8,000 positions are N
     with pytest.raises(RuntimeError, match="the regions hold 7632 bases, the chromosome 7682"):
         tn.count_chromosome(codes, missing)
