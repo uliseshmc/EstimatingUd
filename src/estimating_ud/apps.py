@@ -80,37 +80,6 @@ def renamer_noncds_aligned(seqs: AlignedSeqsType) -> AlignedSeqsType:
 
     return seqs.take_seqs(list(name_map.values()))
 
-@define_app
-def gethumanseq_cds_unaligned(seqs: UnalignedSeqsType) -> SeqType:
-    """
-    A function to get human sequence for a cds unaligned sequences collection.
-    """
-    name_map = {
-        "homo_sapiens": "Human"
-    }
-
-    seqs = seqs.renamed_seqs(lambda x: name_map.get(x.split("-")[0], x))
-    humanaln = seqs.take_seqs(list(name_map.values()))
-    humanseq = humanaln.seqs["Human"]
-
-    return humanseq
-
-@define_app
-def gethumanseq_noncds_aligned(seqs: AlignedSeqsType) -> SeqType:
-    """
-    A function to get human sequence for noncds aligned sequences collection.
-    The full sequence is returned; no truncation to whole motifs.
-    """
-    name_map = {
-        "homo_sapiens": "Human"
-    }
-
-    seqs = seqs.renamed_seqs(lambda x: name_map.get(x.split(":")[0], x))
-    humanaln = seqs.take_seqs(list(name_map.values()))
-    humanseq = humanaln.seqs["Human"]
-
-    return humanseq.seq
-
 #Estimate the number of nondegenetare human sites on a sequence
 #Use this app after renaming the human sequences to "Human"
 #We recommend to use this after filtering out degenerate positions 

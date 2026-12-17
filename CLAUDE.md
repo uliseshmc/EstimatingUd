@@ -14,8 +14,8 @@ filtering or model-fitting logic.
 ## Layout
 
 - `src/estimating_ud/` is the only code that matters.
-  - `apps.py`: cogent3 composable apps (species renamers, Human-sequence extractors,
-    motif counter, `filter_windows_spscore`).
+  - `apps.py`: cogent3 composable apps (species renamers, motif counter,
+    `filter_windows_spscore`).
   - `models.py`: `GNC_CpG_ss` (codon states, cds) and `GT_CpG_ss` (64 trinucleotide states, non-cds),
     registered with cogent3 when the package is imported. `dinuc_models.py` holds the `GDN_CpG*`
     dinucleotide models. **Keep the two modules separate**: both define `make_gn_preds` and friends
@@ -47,6 +47,9 @@ filtering or model-fitting logic.
 - `scripts/slurm/` (stage wrappers) and `scripts/download/` (eti wrappers) are `--array=1-24` jobs;
   `scripts/submit.sh` creates `logs/` and calls sbatch. Both `_env.sh` files activate `Udenv`,
   `cd "$SLURM_SUBMIT_DIR"`, and refuse to run without `SLURM_ARRAY_TASK_ID` and the data-root env var.
+- `scripts/pipeline_diagram.py` draws `docs/pipeline_diagram.png` (the figure of
+  `docs/pipeline_summary.md`; redrawn 2026-12-17). The text of every box is in the script: when a
+  step, a region or an output name changes, change it there, set `STATUS` and run it in `Udenv`.
 - `scripts/methylation/methbase2_hmr.py` is a standalone script, not a `ud` command: it downloaded
   the MethBase2 sperm HMRs through the UCSC REST API (`docs/methylation_sources.md`). Its wrapper is
   `scripts/slurm/methbase2_hmr.sh` (one job, `STEP=trial|full|verify|union` in front of `scripts/submit.sh`).
@@ -96,7 +99,6 @@ ud genic-coords                                     # before the utr5/utr3/intro
 ud intergenic-coords                                # before the intergenic downloads: $DATA/intergenic_coordinates/
 ud rna-coords                                       # after intergenic-coords, before the intergenic_RNA download: $DATA/rna_coordinates/
 ud filter-noncds  --chrm $chr --submodel singlent   # stage 3: every non-cds region, utr5 utr3 introns included (no stage 2); nothing kept within --gap-flank (6) columns of a gap
-ud human-seq      --chrm $chr                       # every region of regions.REGIONS (10 with intergenic_RNA; give --region to leave it out) -> human_seq.fa
 ud human-triplets --chrm $chr                       # trinucleotide counts of the eleven regions of triplet_coords on the Human genome
 ud regions-bed                                      # where the eleven regions of triplet_coords lie on the genome, one BED3 file per region (after human-triplets; 5 min and 3.5 GB in the session, no wrapper)
 ud fit            --chrm $chr --submodel singlent   # stage 4: fit + pickle, all 10 regions (non-cds: the alignments of --gap-flank, 6)
@@ -122,8 +124,8 @@ ud quality ens-spscore [--window 60 --threshold 0.5]  # chr 1-22 + X, after fit-
 
 `-chrm`/`-submodel` single-dash forms are accepted aliases. Repeat stages 1-4 with
 `--submodel trinuc`; the submodel only changes `omit_degenerates(motif_length=1|3)` and the output
-label. `human-seq` has no motif-length option and writes the full Human sequence, untruncated.
-The mutation rates no longer read it: `ud mutability` reads the counts of `ud human-triplets`.
+label. `ud human-seq` and its `human_seq.fa` files are gone (removed 2026-12-17, user's decision;
+nothing read them): `ud mutability` reads the counts of `ud human-triplets`.
 
 Stage 3 filters every non-cds fragment with a gap flank (since 2026-12-15; user's decisions of
 2026-12-14 and 2026-12-15). A gap is a column with `-` in one, two or all three species. Six
@@ -149,7 +151,8 @@ regions, user's decision of 2026-12-17; intergenicAR is not counted). Neither wr
 other. The two are reported together as bounds (user's decision, 2026-12-08): `wholegenome` is the
 upper bound of U_T, since it gives every annotated position the constraint measured on the filtered
 ones, and `sitesin_trinucmodel` the lower bound, since it counts only the positions the constraint
-was measured on. Do not describe either as the estimate on its own. Run of 2026-12-08,
+was measured on. Do not describe either as the estimate on its own, and give no single value
+between them: only the pair is reported (user's decision, 2026-12-17). Run of 2026-12-08,
 quality-neutral constraint, eight regions, the filter without a flank: U_obs 6.32 (upper) and 4.98
 (lower). Run of 2026-12-17, the constraint of `ud constraint` under the gap flank of 6, nine
 regions: U_obs 6.95 (upper) and 4.72 (lower), the lower one since job 25077774 of that day counted
@@ -160,7 +163,6 @@ regions); 4.98 is the pair of 6.32 and of neither.
 | --- | --- |
 | 1 (cds) | `singlent_filtered.fa` + `_alnstat.txt`, or `trinucleotide_filtered.fa` + `_alnstat.txt` |
 | 3 (non-cds) | `singlent_filtered_gapflank_6bpomitted.fa`, `singlent_filtered_alnstat_gapflank_6bpomitted.txt` and `singlent_filtered_stretches_gapflank_6bpomitted.csv` (where the kept columns lie on the genome), or the three `trinucleotide_filtered_*` files |
-| human-seq | `human_seq.fa` + `human_seq_alnstat.txt` |
 | 4 | non-cds: `sm_output/singlent_lh_gapflank_6bpomitted.pickle` or `sm_output/trinucleotide_lh_gapflank_6bpomitted.pickle`; cds: `sm_output/singlent_lh.pickle` or `sm_output/trinucleotide_lh.pickle` (`trinucleotide`, not `trinuc`) |
 | human-triplets | `$DATA_HUMCHIMPORANGOR114/human_triplets/chrm<chr>.csv` |
 | regions-bed | `$DATA_HUMCHIMPORANGOR114/annotations_coordinates/genomic_regions/<region>.bed`, eleven files, every chromosome in each (written 2026-12-17) |
@@ -179,8 +181,8 @@ regions); 4.98 is the pair of 6.32 and of neither.
 | methylation-level-windows | `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/CpGs_lowmethylation_<samples>_windows.csv` and `CpGs_highmethylation_<samples>_windows.csv`; with another window or threshold, `_window<W>_threshold<T>` at the end of the names |
 | quality | `nonmasked_alldata_chrm<chr>/`, `singlent_nomasked.fa`, `quality_aligned_chrm<chr>/trinucleotide_filtered_window<W>_qualitythreshold<T>.fa`, `sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle`; `ens-spscore` writes `results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv` |
 
-Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3 and
-`human-seq`: `ud triplets-sitesin-trinucmodel` (`docs/human_seqtodo_plan.md`, chunk 6) aligns every
+Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3:
+`ud triplets-sitesin-trinucmodel` (`docs/human_seqtodo_plan.md`, chunk 6) aligns every
 cds gene again from `cds/alldata_chrm<chr>/`. For the other regions it reads what stage 3 wrote and
 not the fragments, so keep the three `trinucleotide_filtered_*_gapflank_6bpomitted` files together.
 
@@ -281,9 +283,9 @@ them, and 10 b windows are not computed.
 
 Submit from the repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. Stage 5 is
 `05_ens_constraint_tables.sh` (one job, not an array); put `NEUTRAL=quality` in front of
-`scripts/submit.sh` for the quality-neutral tables. To limit stage 3, `human-seq` or
+`scripts/submit.sh` for the quality-neutral tables. To limit stage 3 or
 stage 4 to some regions, pass a repeatable `--region` to the command, or put
-`REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03, 03b and 04.
+`REGIONS="utr5 utr3 introns"` in front of `scripts/submit.sh` for wrappers 03 and 04.
 Wrappers 03, 04 and 05 use the default gap flank (6); `GAP_FLANK=<columns>` in front of
 `scripts/submit.sh` gives another, and must be the same for the three. The cds fits do not depend on
 the flank: after filtering again, fit the nine non-cds regions alone (the `REGIONS` line in `04_fit.sh`).
@@ -317,7 +319,8 @@ stage 4 is expected; stage 5 skips Y.
   1-22, a negative constraint counted as 0 (under the gap flank: distalIG on chromosome 22 in both
   models and intronsAR on chromosome 16 in singlent; under the earlier filter, intronsAR on
   chromosomes 8 and 16). The ENS and
-  constraint tables keep X and the values as computed. Change the rule there, not in a notebook.
+  constraint tables keep X (it stays there: user's decision, 2026-12-17) and the values as
+  computed. Change the rule there, not in a notebook.
 - **The quality-aligned intergenicAR is no longer the neutral reference** (user's decisions,
   2026-12-15 and 2026-12-17): the constraint and U_obs are measured against the stage 4
   intergenicAR fit (`ud constraint`, `--neutral main`). Notebook 02 followed on 2026-12-15 and
@@ -403,11 +406,13 @@ stage 4 is expected; stage 5 skips Y.
   makes any two rates "close".
 - Stage 5 pads the three stop codons into the trinuc cds motif probabilities (1e-12 pseudocount)
   because `GNC_CpG_ss` has no stop states but the intergenicAR matrix does.
-- The `scales["CpG"]` entry in both trinuc models is bound to `omega`, not to the CpG predicate
-  (see `docs/todo.md`). Stage 5 never reads the scales, so leave it unless asked.
+- The `scales["CpG"]` entry in both trinuc models is bound to the CpG predicate since 2026-12-17
+  (`cpgdecay = ssym_preds[-2]`; before, to `omega`, see `docs/todo.md`). The rate parameters and
+  the likelihood did not change, and nothing reads the scales. Which scales a fit pickled before
+  that day gives was not checked.
 - `utr5`, `utr3` and `introns` are defined by coordinates (`genic_coords.py`), not by where `?` falls.
-  Their raw folders must hold `homo_sapiens-<chr>-<start>-<stop>` fragments; stage 3 and `human-seq`
-  refuse the earlier per-gene `introns` download.
+  Their raw folders must hold `homo_sapiens-<chr>-<start>-<stop>` fragments; stage 3 refuses
+  the earlier per-gene `introns` download.
 - `intronsAR` is extracted from the same `genes_merged` table with `--mask_shadow` (since
   2026-12-09; before, one fragment per gene, which held the positions of overlapping genes more than
   once). Its raw folders must hold coordinate-named fragments too (`regions.COORDINATE_NAMED_REGIONS`).
@@ -429,12 +434,12 @@ stage 4 is expected; stage 5 skips Y.
 - **Only the raw folders of distalIG, proximal5IG, proximal3IG, intergenicAR and intronsAR are of
   the calls of 2026-12-14** (all 24 chromosomes, finished 2026-12-15). Stages 3 to 5 were run on
   them on 2026-12-15 and 16, so every `*_gapflank_6bpomitted*` file and table is of those calls.
-  `human-seq` and the quality branch have not been run on them: the files without the gap-flank
-  label (filtered alignments, fits and tables), `human_seq.fa`, `nonmasked_alldata_chrm*` and
+  The quality branch has not been run on them: the files without the gap-flank
+  label (filtered alignments, fits and tables), `nonmasked_alldata_chrm*` and
   `quality_aligned_chrm*` are of the earlier extractions. `ud triplets-sitesin-trinucmodel` reads
   the gap-flank files since 2026-12-17, so its counts are of the calls of 2026-12-14. Check the dates of
   `<region>/chrm<chr>/*_filtered*.fa` against the raw folder before describing a result as
-  RNA-masked (`docs/todo.md`).
+  RNA-masked.
 - **The whole-genome U_T and U_obs are of the extraction of 2026-12-14 since 2026-12-17.**
   `triplet_coords` builds eleven regions (since 2026-12-16): proximal5IG, proximal3IG and distalIG
   without the RNA genes (`RNA_allAR_1column.txt`), and `intergenic_RNA` (the `rna_coords` table
@@ -494,8 +499,9 @@ stage 4 is expected; stage 5 skips Y.
   `CONSTRAINT_REGION_LABELS`, which notebook 02 draws and both U_T take their regions from (the
   U_T on the sites in the trinucleotide model since it reads the gap-flank alignments,
   2026-12-17; its rows of 2026-12-08 hold eight regions). So `ud constraint` and both
-  `ud mutability` write nine regions, as do the U_obs tables. The plan of 2026-12-15 is in
-  `docs/todo.md` ("Plan to make `intergenic_RNA` a region"). Stage 3 was
+  `ud mutability` write nine regions, as do the U_obs tables. The plan of 2026-12-15
+  ("Plan to make `intergenic_RNA` a region") was taken off `docs/todo.md` on 2026-12-17, done; it
+  is in git (`git show ad30b41:docs/todo.md`). Stage 3 was
   run on the class on 2026-12-16 (job 25069135, chromosomes 1-22 and X, both models; the Y task
   fails, no fragment is kept): on chromosomes 1-22, 210,545,411 columns (singlent) and 206,351,046
   (trinuc); 7,828 of 32,673 fragments skipped (5,889 with a species missing, 1,939 with several
@@ -555,6 +561,8 @@ stage 4 is expected; stage 5 skips Y.
   `a` only: 92,487 low rows (224,393 windows) and 117,313 high rows (2,600,953 windows).
 - Chromosome Y has no filtered alignment in the coordinate-defined classes (every fragment is
   rejected), so stage 4 and `ud quality filter-spscore`/`fit-spscore` are submitted with `--array=1-23`.
+  Y is kept in the coordinate tables and the download wrappers and is not used (user's decision,
+  2026-12-17): do not take it out of them.
 - `ud quality masked-databank` never overwrites: the cogent3 apps write through scinexus `apply_to`,
   which skips every fragment whose output file already exists. To redo it, delete the
   `nonmasked_alldata_chrm<chr>` folders first.
@@ -564,7 +572,7 @@ stage 4 is expected; stage 5 skips Y.
   not tracked and does not appear in `git status`. Whether to add them is the user's to decide.
 - `$DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC/methbase2_hg38/`
   (added 2026-12-17; the user moved `methylation_coordinates_UCSC/` into `annotations_coordinates/`
-  that day, and `scripts/slurm/methbase2_hmr.sh`, `docs/methylation_sources.md` and `docs/todo.md`
+  that day, and `scripts/slurm/methbase2_hmr.sh` and `docs/methylation_sources.md`
   still name it under the data root: the wrapper would write a new folder there) holds
   the hypomethylated regions of the 161 human sperm methylomes of MethBase2 on hg38, one BED file per
   methylome with its checksum, and `manifest/` (`docs/methylation_sources.md`). It is another data
@@ -574,7 +582,7 @@ stage 4 is expected; stage 5 skips Y.
   methylome by a fitted two-state model (`dnmtools hmr`), not by a fixed methylation level, so it is
   not the rule of `CpGs_lowmethylation_<samples>_windows.csv`. It was downloaded under an exception
   to the no-download rule that the user gave for that task only; running the script again needs the
-  user's word. `methbase2_hg38_trial/` beside it is the trial and can be deleted.
+  user's word. `methbase2_hg38_trial/`, the trial beside it, was deleted on 2026-12-17.
   `allsamples_union.hmr.bed` beside them (2026-12-17, at the user's request) is the union of the 161:
   three columns without a header, `chr` names in text order, 120,984 regions and 438,483,930 bases.
   It is every base in a region of at least one methylome, so the most inclusive set, and it is made by

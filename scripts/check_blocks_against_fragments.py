@@ -28,8 +28,8 @@ Two reasons are known for unmasked bases outside the blocks, both in the regions
 A fragment can hold several Human records: the one that was asked for and copies of it elsewhere in
 the genome that the EPO alignment put in the same block. A record counts as asked for when it lies
 inside the interval the fragment was extracted for (in the file name, or the gene span for
-``intronsAR``). ``ud human-seq`` and the filtering stage skip every fragment with more than one
-Human record, so the fragments with exactly one are reported on their own.
+``intronsAR``). The filtering stage skips every fragment with more than one Human record, so the
+fragments with exactly one are reported on their own.
 
 cds. The raw files are named by gene and carry no positions. For each file the canonical coding
 pieces of the gene are cut out of the genome, joined in the direction of the gene and compared with
@@ -222,12 +222,6 @@ def report_region(region: str, chrm: str, out: dict, root: Path) -> list[str]:
             lines.append(f"  outside, all fragments, {reason}: {int(counts.sum())}" + (f" ({detail})" if detail else ""))
     if region in SHADOW:
         lines.append(f"  records asked for that hold no focal repeat: {out['records_without_focal']}")
-    stat = root / region / f"chrm{chrm}" / "human_seq_alnstat.txt"
-    if stat.exists():
-        recorded = int(stat.read_text().split(":")[1])
-        counted = int(out["falls_in"]["one"].sum())
-        lines.append(f"  human_seq.fa holds {recorded} bases; the fragments with one Human record hold {counted} unmasked, "
-                     f"{out['unmasked_one']} of them distinct positions")
     blocks = out["block_bases"]
     lines.append(
         f"  blocks: {blocks} bases (A, C, G, T); not covered by a fragment with one Human record: "

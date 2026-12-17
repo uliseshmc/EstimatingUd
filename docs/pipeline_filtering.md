@@ -109,20 +109,6 @@ Its files, `<label>.fa` and `<label>_alnstat.txt` without the gap-flank label, s
 store; nothing reads them since 2026-12-17, when `ud triplets-sitesin-trinucmodel` went over to
 the gap-flank files. cds is not filtered this way: stage 1 keeps its filter and its file names.
 
-## Human sequence per region
-
-The earlier mutability calculation read the unaligned Human sequence of every region,
-concatenated per chromosome at full length (no truncation to whole trinucleotides; it counted
-overlapping triplets). The current one, `ud mutability`, reads the trinucleotide counts of
-`ud human-triplets` instead (`docs/pipeline_constraint_estimates.md`), so `human_seq.fa` no
-longer feeds the mutation rates.
-
-```
-ud human-seq --chrm $chr
-```
-
-This writes `<region>/chrm<chr>/human_seq.fa` for every region of `regions.REGIONS` (ten since 2026-12-16, with `intergenic_RNA`; nothing reads its file, so give `--region` to leave it out).
-
 ## SLURM
 
 `scripts/slurm/` holds one `--array=1-24` wrapper per stage (task ID to chromosome),
@@ -132,14 +118,13 @@ running the singlent then the trinuc invocation. Submit from the repo root so th
 ```
 scripts/submit.sh scripts/slurm/01_align_cds.sh
 scripts/submit.sh scripts/slurm/03_filter_noncds.sh
-scripts/submit.sh scripts/slurm/03b_human_seq.sh
 ```
 
 Wrapper 03 filters with the default flank; `GAP_FLANK=<columns>` in front of `scripts/submit.sh`
 gives another (the same value is then needed for wrappers 04 and 05).
 
-`ud filter-noncds`, `ud human-seq` and `ud fit` process every region of their stage unless
-`--region` is given (repeatable). The wrappers 03, 03b and 04 take the same selection from the
+`ud filter-noncds` and `ud fit` process every region of their stage unless
+`--region` is given (repeatable). The wrappers 03 and 04 take the same selection from the
 `REGIONS` variable, for example after re-extracting only some regions:
 
 ```
@@ -159,7 +144,7 @@ A `FileNotFoundError` for `cds/chrmY` is expected: there is no cds alignment for
 
 ## Dealing with storage limitations
 
-Once stages 1 to 3 and `ud human-seq` have run for a region, its raw
+Once stages 1 to 3 have run for a region, its raw
 `alldata_chrm<chr>` folders can be archived and deleted:
 
 ```

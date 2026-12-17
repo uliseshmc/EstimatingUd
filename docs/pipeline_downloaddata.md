@@ -155,8 +155,7 @@ intergenicAR are extracted with it since 2026-12-14 ("The extraction of 2026-12-
 Until 2026-12-09 this was `--coord_names $chr`, one fragment per gene (`ENSG....fa`), which held
 the positions of overlapping genes more than once (5.4% of the filtered trinucleotide alignment
 over chromosomes 1-22). All 24 chromosomes were extracted again on 2026-12-09 (jobs 25015960 and
-25020255, with ensembl_tui 0.7.9); stage 3, `human-seq` and `ud triplets-sitesin-trinucmodel`
-refuse a folder that still holds per-gene files. Focal repeats that lie inside exons are kept on
+25020255, with ensembl_tui 0.7.9); stage 3 refuses a folder that still holds per-gene files. Focal repeats that lie inside exons are kept on
 purpose (1.1% of the focal repeat bases of the spans; user's decision, 2026-12-09). The records
 that hold no focal repeat, which that extraction left entirely unmasked and the user had decided to
 keep on 2026-12-09, are masked entirely since the extraction of 2026-12-14. RNA genes are not

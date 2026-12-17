@@ -26,7 +26,7 @@ if (( TASK_ID < 1 || TASK_ID > ${#CHROMOSOMES[@]} )); then
     exit 1
 fi
 CHROMOSOME="${CHROMOSOMES[$((TASK_ID - 1))]}"
-# Optional region selection for the stage wrappers (03, 03b, 04), e.g.
+# Optional region selection for the stage wrappers (03, 04), e.g.
 #     REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/04_fit.sh
 # Unset or empty means every region of the stage. Use as ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}.
 REGION_ARGS=()

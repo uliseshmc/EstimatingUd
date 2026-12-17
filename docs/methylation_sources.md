@@ -25,9 +25,9 @@ $DATA_HUMCHIMPORANGOR114/methylation_coordinates_UCSC/allsamples_union.hmr.bed  
 | `manifest/checks.txt` | the checks of 2026-12-17, all passed |
 | `logs/requests.tsv` | every request made: time, URL, HTTP status, bytes, seconds |
 
-`methylation_coordinates_UCSC/methbase2_hg38_trial/` (2.6 MB) is the trial of the same day: the
-track list, and the files of two methylomes, which are also in `methbase2_hg38/`. Nothing reads it
-and it can be deleted.
+`methylation_coordinates_UCSC/methbase2_hg38_trial/` (2.6 MB) was the trial of the same day: the
+track list, and the files of two methylomes, which are also in `methbase2_hg38/`. It was deleted
+on 2026-12-17, after its four files were compared with those of `methbase2_hg38/` (the same bytes).
 
 ## The files
 

@@ -23,14 +23,6 @@ def test_wrong_renamer_drops_everything():
     assert not result  # NotCompleted
 
 
-def test_human_seq_keeps_full_length():
-    # no truncation to whole trinucleotides: the full Human sequence is written
-    aln = make_aligned_seqs(noncds_records(length=301), moltype="dna")
-    seq = apps.gethumanseq_noncds_aligned()(aln)
-    assert len(seq) == 301
-    # the app returns the bare sequence; stages.human_seq re-wraps it with name="Human"
-
-
 def test_number_of_motifs_counts_overlapping_trinucleotides():
     from cogent3 import make_seq
 

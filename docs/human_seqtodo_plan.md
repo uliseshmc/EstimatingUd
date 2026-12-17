@@ -40,8 +40,9 @@ Until 2026-12-08 U_T was computed from trinucleotide counts on `human_seq.fa`, i
 (`03_estimating_mutrates.ipynb`, since removed; that code is in git history). That file is a pasted
 sequence, so some of its trinucleotides do not exist in the genome:
 
-- `ud human-seq` joins the Human sequence of every raw fragment end to end
-  (`src/estimating_ud/stages/human_seq.py`, the `"".join(...)` line).
+- `ud human-seq` joined the Human sequence of every raw fragment end to end
+  (`src/estimating_ud/stages/human_seq.py`, the `"".join(...)` line; removed 2026-12-17, in git
+  history up to commit ad30b41).
 - Inside each fragment the masked stretches (`?`) are stripped (`humanseq.seq` in `apps.py`), so the
   bases on either side of every masked stretch become neighbours. This is the main source: on
   chromosome 21, `introns` has 23,621 uninterrupted stretches in 276 fragments.
@@ -358,7 +359,7 @@ logs; the largest task used 2.8 GB and took 38 seconds):
 - Over the 23 chromosomes: 2,911,224,070 bases, the genome without `N` of chunk 1, and
   2,890,589,355 trinucleotides.
 
-`03b_human_seq.sh` and `ud human-seq` stay; whether they can go is decided after chunk 6 (its step 12).
+`03b_human_seq.sh` and `ud human-seq` stayed until 2026-12-17, when the user had them removed (chunk 6, step 12).
 
 ### Chunk 5: mutation rates, U_T and U_obs
 
@@ -849,6 +850,9 @@ chromosome 21 in plain Python; chromosome 1 is about eight times larger, so no f
     `gethumanseq_cds_unaligned`, `gethumanseq_noncds_aligned`, `number_of_motifs`, `human_seq_fasta`,
     the `human-seq` command, `03b_human_seq.sh` and their tests stay. This chunk does not decide
     whether they can go; that is for the user, once this chunk is done.
+    Decided 2026-12-17 (user): all of them were removed but `number_of_motifs`, and the
+    `human_seq.fa` and `human_seq_alnstat.txt` files were deleted from the data store. The code is
+    in git history up to commit ad30b41.
 
 Already done in this chunk: decided 2026-12-08, `scripts/uobs_quality_aligned.py` is removed. Its
 constraint tables are written by `ud constraint --neutral quality` and its U_obs step, on the tables

@@ -5,7 +5,6 @@ The data layout is unchanged from the script generation of the pipeline:
     <data_root>/<region>/alldata_chrm<chr>/            raw eti output, one .fa per gene / block
     <data_root>/<region>/chrm<chr>/<label>.fa          concatenated filtered alignment
     <data_root>/<region>/chrm<chr>/<label>_alnstat.txt "alignment length: N"
-    <data_root>/<region>/chrm<chr>/human_seq.fa        concatenated Human sequence
     <data_root>/<region>/chrm<chr>/sm_output/<fit>_lh.pickle
 
 The filtered alignments of the non-cds regions, and everything computed from them, carry the gap
@@ -206,10 +205,6 @@ def stretches_csv(data_root: Path, region: str, chrm: str, submodel: str, flank:
     """Where the kept columns of a non-cds filtered alignment lie on the genome (stage 3 writes it)."""
     label = FILTERED_LABEL[check_submodel(submodel)] + "_stretches" + gapflank_label(check_flank(flank))
     return region_dir(data_root, region, chrm) / f"{label}.csv"
-
-
-def human_seq_fasta(data_root: Path, region: str, chrm: str) -> Path:
-    return region_dir(data_root, region, chrm) / "human_seq.fa"
 
 
 def human_triplets_csv(data_root: Path, chrm: str) -> Path:

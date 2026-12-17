@@ -7,7 +7,7 @@ from estimating_ud.cli import main
 from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
-    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["rna-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["regions-bed"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["methylation-cpg-sites"], ["methylation-liftover"], ["methylation-cpg-regions"], ["methylation-pooled-reads"], ["methylation-grch38-windows"], ["methylation-level-windows"], ["fit"], ["constraint"],
+    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["rna-coords"], ["filter-noncds"], ["human-triplets"], ["regions-bed"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["methylation-cpg-sites"], ["methylation-liftover"], ["methylation-cpg-regions"], ["methylation-pooled-reads"], ["methylation-grch38-windows"], ["methylation-level-windows"], ["fit"], ["constraint"],
     ["mutability"], ["uobs"], ["compare-sites"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
@@ -30,8 +30,8 @@ def test_single_dash_aliases_accepted(data_root):
 
 def test_data_root_from_env(data_root, monkeypatch):
     monkeypatch.setenv("DATA_HUMCHIMPORANGOR114", str(data_root))
-    result = CliRunner().invoke(main, ["human-seq", "--chrm", "22"])
-    assert result.exit_code != 0  # fixture lacks intronsAR etc., but the env var was picked up
+    result = CliRunner().invoke(main, ["filter-noncds", "--chrm", "22", "--submodel", "singlent", "--region", "intronsAR"])
+    assert result.exit_code != 0  # the fixture has no intronsAR, but the env var was picked up
     assert "Missing option" not in result.output
 
 
@@ -81,7 +81,6 @@ def test_bad_chromosome_rejected():
     ("command", "module", "extra", "all_regions"),
     [
         ("filter-noncds", "filter_noncds", ["--submodel", "trinuc"], NONCDS_REGIONS),
-        ("human-seq", "human_seq", [], REGIONS),
         ("fit", "fit", ["--submodel", "trinuc"], REGIONS),
     ],
 )
@@ -105,7 +104,7 @@ def test_region_option_limits_a_stage(command, module, extra, all_regions, tmp_p
     "args",
     [
         ["filter-noncds", "--chrm", "22", "--submodel", "trinuc", "--region", "cds"],  # cds is not a non-cds region
-        ["human-seq", "--chrm", "22", "--region", "introns5UTR"],  # class retired in 2026-11
+        ["fit", "--chrm", "22", "--submodel", "trinuc", "--region", "introns5UTR"],  # class retired in 2026-11
         ["fit", "--chrm", "22", "--submodel", "trinuc", "--region", "nonsense"],
     ],
 )

@@ -5,11 +5,11 @@ import pickle
 
 import pandas as pd
 import pytest
-from cogent3 import load_aligned_seqs, load_unaligned_seqs
+from cogent3 import load_aligned_seqs
 
 from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import regions
-from estimating_ud.stages import align_cds, constraint, filter_noncds, fit, human_seq, quality
+from estimating_ud.stages import align_cds, constraint, filter_noncds, fit, quality
 
 
 def alnstat(path):
@@ -173,8 +173,6 @@ def test_gene_named_intron_fragments_are_refused(tmp_path):
     write_fasta(tmp_path / "introns" / "alldata_chrm22" / "ENSG00000100001.fa", intron_records())
     with pytest.raises(ValueError, match="not named by coordinates"):
         filter_noncds.run("22", "singlent", tmp_path, regions=("introns",))
-    with pytest.raises(ValueError, match="not named by coordinates"):
-        human_seq.run("22", tmp_path, regions=("introns",))
 
 
 def test_filter_noncds_two_regions(data_root):
@@ -183,14 +181,6 @@ def test_filter_noncds_two_regions(data_root):
         aln = load_aligned_seqs(str(p), moltype="dna")
         assert "-" not in "".join(str(s) for s in aln.seqs)
         assert 0 < len(aln) <= 600
-
-
-def test_human_seq_concatenates(data_root):
-    outs = human_seq.run("22", data_root, regions=("cds", "introns", "intergenicAR"))
-    for p in outs:
-        seq = load_unaligned_seqs(str(p), moltype="dna").seqs["Human"]
-        assert len(seq) > 0
-        assert "?" not in str(seq) or p.parent.parent.name == "cds"
 
 
 def test_fit_and_constraint_singlent(data_root):

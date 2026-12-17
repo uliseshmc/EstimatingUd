@@ -79,7 +79,7 @@ def _register_codon_model(func):
 def GNC_CpG_ss(**kwargs):
     """return a CODON model with GN predicates, omega, and strand symmetric CpG deamination"""
     ssym_preds = make_gn_preds() + make_nr_cpg_preds_strand_symetric() + omega
-    cpgdecay = ssym_preds[-1]
+    cpgdecay = ssym_preds[-2]
     kwargs = dict(
         predicates=ssym_preds,
         optimise_motif_probs=False,
@@ -102,7 +102,7 @@ def GT_CpG_ss(**kwargs):
     """
     ssym_preds = make_gn_preds() + make_nr_cpg_preds_strand_symetric() + omega
     #print(ssym_preds)
-    cpgdecay = ssym_preds[-1]
+    cpgdecay = ssym_preds[-2]
     kwargs = dict(
         predicates=ssym_preds,
         optimise_motif_probs=False,

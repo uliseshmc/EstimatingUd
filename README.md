@@ -48,7 +48,6 @@ ud genic-coords                                      # utr5/utr3/gene-span table
 ud intergenic-coords                                 # intergenic/proximal/distal tables, before their download
 ud rna-coords                                        # intergenic RNA gene tables (introns and exons), after intergenic-coords (not yet a region of the pipeline)
 ud filter-noncds  --chrm 22 --submodel singlent      # stage 3 (there is no stage 2); nothing kept within --gap-flank (6) columns of a gap
-ud human-seq      --chrm 22                          # Human sequence per region
 ud human-triplets --chrm 22                          # trinucleotide counts per region on the Human genome
 ud fit            --chrm 22 --submodel singlent      # stage 4
 ud constraint                                        # stage 5: ENS, constraint and mean/SEM tables in results/tables/ (*_gapflank_6bpomitted.csv)

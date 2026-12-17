@@ -242,18 +242,6 @@ def filter_noncds(chrm, submodel, regions, gap_flank, data_root):
         click.echo(path)
 
 
-@main.command("human-seq")
-@chrm_option
-@region_option(REGIONS)
-@data_root_option
-def human_seq(chrm, regions, data_root):
-    """Concatenate the Human sequence of every region of regions.REGIONS (writes human_seq.fa)."""
-    from estimating_ud.stages import human_seq as stage
-
-    for path in stage.run(chrm, data_root, selected(regions, REGIONS)):
-        click.echo(path)
-
-
 @main.command("human-triplets")
 @chrm_option
 @data_root_option
