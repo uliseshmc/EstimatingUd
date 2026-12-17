@@ -35,8 +35,10 @@ from its own annotation), which leaves 314,617,780 bp of the Human sequence unma
 1-22. About 91% of that is intron, almost all of it lncRNA intron.
 
 The class is one of ``regions.REGIONS`` since 2026-12-16, for its constraint: stages 3, 4 and 5 filter
-it, fit it and measure it against intergenicAR like every non-cds region. No U_T command counts it
-(``regions.REGION_LABELS`` does not hold it), so it is in no U_T or U_obs table.
+it, fit it and measure it against intergenicAR like every non-cds region. Since 2026-12-17 it has a
+U_T across the whole genome (``ud human-triplets`` counts it, ``ud mutability --sites wholegenome``
+gives it a row), and the U_T on the sites in the trinucleotide model counts it too, on its gap-flank
+alignment (``ud triplets-sitesin-trinucmodel``). It is one of the nine regions of U_obs.
 
 Every interval is 0-based and half-open, ``[start, stop)``, in plus-strand genome coordinates: the
 convention of ``gene_attr`` / ``transcript_attr`` and of the ``--ref_coords`` files.

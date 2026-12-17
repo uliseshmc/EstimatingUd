@@ -57,9 +57,9 @@ Note of 2026-12-15: the quality-aligned intergenicAR is no longer to be the neut
 the tables of `ud constraint` above, for both models. Notebook 02 reads them since 2026-12-15
 (`constraint_by_region_gapflank_6bpomitted.png`). Since 2026-12-16 the tables and the figure hold a
 ninth region, `intergenic_RNA` (0.110 ± 0.005 in the single-nucleotide model and 0.100 ± 0.004 in
-the trinucleotide model, chromosomes 1-22); it has a constraint and no U_T. `ud uobs` still reads the quality-neutral table of
-the earlier filter until it is changed (`docs/todo.md`, first entry of "Analysis decisions still
-open", and "U_T and U_obs under the gap-flank filter"). The command below need not be run for any
+the trinucleotide model, chromosomes 1-22). Since 2026-12-17 it has a U_T across the whole genome, and
+`ud uobs` reads the trinucleotide table of `ud constraint` above (`trinuc_constraint_gapflank_6bpomitted.csv`),
+no longer the quality-neutral one (`docs/todo.md`, "U_T and U_obs under the gap-flank filter"). The command below need not be run for any
 result; with the gap-flank fits it would pair regions filtered with the flank with an intergenicAR
 that was not, and write tables whose names end in
 `_qualityneutral_window60_qualitythreshold0.5_gapflank_6bpomitted.csv`.
@@ -91,17 +91,28 @@ Both read small tables and take seconds; neither needs a job.
   `average_mutrates_motiflength3_mean_sem_UTwholegenome.csv`,
   `UT_perregion_perchromosome_motiflength3_UTwholegenome.csv`,
   `UT_perregion_motiflength3_UTwholegenome.csv` and `length_perregion_UTwholegenome.csv`.
-- `ud uobs` multiplies the constraint of every region and chromosome (quality neutral, chromosomes
-  1-22, a negative value counted as 0) by its U_T and adds the products up. It writes
-  `Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv` and
-  `Uobs_summary_UTwholegenome.csv`, one row with U_obs and the other totals (number of sites,
+- `ud uobs` multiplies the constraint of every region and chromosome (`ud constraint`, trinucleotide
+  model, the gap flank of `--gap-flank`, chromosomes 1-22, a negative value counted as 0) by its U_T
+  and adds the products up, over nine regions: the eight below and `intergenic_RNA`. It writes
+  `Uobs_perregion_perchromosome_UTwholegenome_gapflank_6bpomitted.csv`,
+  `Uobs_perregion_UTwholegenome_gapflank_6bpomitted.csv` and
+  `Uobs_summary_UTwholegenome_gapflank_6bpomitted.csv`, one row with U_obs and the other totals (number of sites,
   share of the genome, mean mutation rate, U_T, share of U_obs in the genic non-coding regions).
 
 ### U_T on the sites in the trinucleotide model
 
 The commands above count every annotated position of a region on the Human genome ("U_T across the
 whole genome"). The constraint, however, is estimated on the filtered trinucleotide alignments,
-which hold 77.7% of those positions. A second U_T counts those positions only.
+which hold 77.7% of those positions (66% under the gap flank of 6: 1,208,344,953 columns in the
+nine regions on chromosomes 1-22, against 1,832,178,277 bp). A second U_T counts those positions
+only.
+
+Since 2026-12-17 the second U_T is counted on the alignments the constraint of `ud constraint` is
+fitted on: those of the gap flank for every region but cds, nine regions, `intergenic_RNA` among
+them. It was counted on chromosomes 1-22 that day (job 25077774), which gives the lower bound of the
+U_obs of 6.95: **4.72**. The first table below holds that pair. The second holds the numbers of
+2026-12-08: eight regions, the filter without a flank and the quality-neutral constraint. They are
+a pair of their own and are not to be set beside 6.95 or 4.72.
 
 The two are an upper and a lower bound for U_T, and so for U_obs:
 
@@ -113,19 +124,56 @@ The two are an upper and a lower bound for U_T, and so for U_obs:
 
 The bounds are bounds on which positions are counted. The mean mutation rate per site is nearly the
 same in both: 1.34e-8 over the eight regions in the lower bound, 1.3429e-8 over the same regions in
-the upper bound (there 1.34e-8 is the mean over all ten regions). One thing raises the lower bound
-slightly: in intronsAR, positions of overlapping genes are held twice in the constraint data and are
-counted twice (5.4% of intronsAR, `docs/todo.md`).
+the upper bound (there 1.34e-8 is the mean over all ten regions). In the run of 2026-12-08 one
+thing raised the lower bound slightly: in intronsAR, positions of overlapping genes were held twice
+in the constraint data and counted twice (5.4% of intronsAR, `docs/todo.md`). The gap-flank
+alignments hold no position twice in any non-cds region (chromosomes 1-22, from the stretches
+tables, 2026-12-17). Under the gap flank two other things are to be kept in mind. The intronsAR
+alignment holds the focal repeats inside exons, which across the whole genome are not intronsAR:
+0.9% to 3.3% of its bases on chromosomes 19, 21 and 22, so for that region the lower bound is not
+counted on a subset of the upper one. And the window of three bases stays inside each run of kept
+columns, so 2.5% to 4.2% of the counted positions have no trinucleotide of their own; they enter
+U_T with the mean rate of their region.
+
+Run of 2026-12-17: the constraint of `ud constraint` (stage 4 intergenicAR fit as the neutral
+reference), the gap flank of 6, nine regions.
+
+| Chromosomes 1-22, nine regions | Sites | Mean mutation rate | U_T | U_obs |
+| --- | --- | --- | --- | --- |
+| Upper bound, U_T across the whole genome | 1,832,178,277 | 1.3424e-8 | 49.19 | 6.95 |
+| Lower bound, U_T on the sites in the trinucleotide model | 1,208,339,352 | 1.34e-8 | 32.38 | 4.72 |
+
+The lower bound is 65.8% of the upper one in U_T and 67.9% in U_obs. Nearly all of the difference is
+the number of positions (66.0% of them are counted); the mutation rate of a region differs by 1.2%
+or less, except in utr5 (4.7% lower on the filtered positions). Per region, the upper and the lower
+U_obs:
+
+| Region | Sites, upper | Sites, lower | Share counted | U_obs, upper | U_obs, lower |
+| --- | --- | --- | --- | --- | --- |
+| introns | 609,265,871 | 412,967,595 | 0.68 | 2.91 | 1.95 |
+| intronsAR | 541,176,838 | 348,605,499 | 0.64 | 1.59 | 1.04 |
+| intergenic_RNA | 314,417,776 | 206,351,046 | 0.66 | 0.85 | 0.56 |
+| cds | 32,375,843 | 27,407,718 | 0.85 | 0.75 | 0.63 |
+| distalIG | 282,135,470 | 178,851,861 | 0.63 | 0.34 | 0.21 |
+| utr3 | 25,449,351 | 17,701,647 | 0.70 | 0.23 | 0.16 |
+| proximal5IG | 11,817,276 | 6,993,183 | 0.59 | 0.12 | 0.07 |
+| utr5 | 3,150,405 | 2,047,911 | 0.65 | 0.10 | 0.06 |
+| proximal3IG | 12,389,447 | 7,412,892 | 0.60 | 0.06 | 0.03 |
+
+The share counted of intronsAR is not the share of a subset (see above). Every value is in
+`results/tables/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv`.
+
+Run of 2026-12-08, for the record: the quality-neutral constraint, the filter without a flank,
+eight regions.
 
 | Chromosomes 1-22, eight regions | Sites | Mean mutation rate | U_T | U_obs |
 | --- | --- | --- | --- | --- |
 | Upper bound, U_T across the whole genome | 1,836,269,398 | 1.3429e-8 | 49.32 | 6.32 |
 | Lower bound, U_T on the sites in the trinucleotide model | 1,427,613,861 | 1.34e-8 | 38.26 | 4.98 |
 
-The lower bound is 77.6% of the upper one in U_T and 78.7% in U_obs. Nearly all of the difference is
-the number of positions; the mutation rate of a region differs by 1% or less, except in utr5 (3.8%
-lower on the filtered positions). The values per region are in
-`results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`.
+There the lower bound is 77.6% of the upper one in U_T and 78.7% in U_obs, and the mutation rate of
+a region differs by 1% or less, except in utr5 (3.8% lower on the filtered positions). The values
+per region are in `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`.
 
 The lower bound is computed with:
 
@@ -136,24 +184,32 @@ ud uobs --sites sitesin_trinucmodel
 ud compare-sites
 ```
 
-- `ud triplets-sitesin-trinucmodel` reads the raw fragments of the eight regions that have a
-  constraint again (for cds it aligns every gene again, as stage 1 does). A fragment is used if it
-  holds one Human, one Chimpanzee and one Orangutan record. Its columns are read three at a time
-  from the first one, and a triplet is kept if all nine characters are A, C, G or T. A run of
-  consecutive kept triplets is a block; the Human trinucleotides are counted with a window that
-  stays inside the block. cds blocks are also cut at exon junctions; cds, utr5 and utr3 are read in
-  the direction of the gene and the other regions on the plus strand. Before counting, the stage
-  checks that the blocks are `trinucleotide_filtered.fa`, column for column, in the three species;
-  if not, it stops and writes no table. It writes
-  `$DATA/human_triplets_sitesin_trinucmodel/chrm<chr>.csv`, one row per region.
-- `ud mutability --sites sitesin_trinucmodel` reads those tables and rescales so that the mean rate
-  over the eight regions is 1.34e-8 per site. The length in U_T is the length of the blocks. It
-  writes the five tables above with `_sitesin_trinucmodel` in place of `_UTwholegenome`.
-- `ud uobs --sites sitesin_trinucmodel` uses the same constraint table and the same rule, and writes
-  the three U_obs tables with that label. The summary has no column for the share of counted
+- `ud triplets-sitesin-trinucmodel` counts the nine regions that have a constraint. For every
+  region but cds it reads what stage 3 wrote for the gap flank (`--gap-flank`, 6): the filtered
+  trinucleotide alignment, its alnstat file and its stretches table, which has one row per run of
+  consecutive kept columns with its place on the genome. A stretch is a block; the Human
+  trinucleotides are counted with a window that stays inside it. utr5 and utr3 are read in the
+  direction of the gene and the other regions on the plus strand: a stretch of a record written on
+  the minus strand is turned back first. Before counting, the stage checks that the stretches are
+  the whole alignment, one after the other, that the alignment has the length of its alnstat file,
+  and that the Human bases of every stretch are the reference genome at its coordinates; if not,
+  it stops and writes no table. For cds it aligns every gene again, as stage 1 does, checks that
+  the kept triplets are `trinucleotide_filtered.fa`, column for column, in the three species, and
+  cuts the blocks at exon junctions. It writes
+  `$DATA/human_triplets_sitesin_trinucmodel_gapflank_6bpomitted/chrm<chr>.csv`, one row per region,
+  with the length of the alignment each row was counted on (`aln_length`).
+- `ud mutability --sites sitesin_trinucmodel` reads those tables, refuses one whose `aln_length`
+  is not the length of the alignment now in the store, and rescales so that the mean rate over the
+  nine regions is 1.34e-8 per site. The length in U_T is the length of the blocks. It writes the
+  five tables above with `_sitesin_trinucmodel_gapflank_6bpomitted` in place of `_UTwholegenome`.
+- `ud uobs --sites sitesin_trinucmodel` reads the same constraint table with the same rule, and
+  the U_T of the gap flank of that constraint only, and writes the three U_obs tables
+  `Uobs_*_sitesin_trinucmodel_gapflank_6bpomitted.csv`. The three tables without the gap-flank
+  label in `results/tables/` are of 2026-12-08. The summary has no column for the share of counted
   positions that have a constraint: every counted position has one.
-- `ud compare-sites` writes `UT_methods_comparison_sitesin_trinucmodel.csv`: per region and in
-  total, the number of sites, mutation rate, U_T and U_obs of both methods and their ratio.
+- `ud compare-sites` writes `UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv`:
+  per region and in total, the number of sites, mutation rate, U_T and U_obs of both methods and
+  their ratio.
 
 A position that the constraint data holds twice (overlapping genes in intronsAR, `docs/todo.md`) is
 counted twice here. Six cds genes whose Human coding length is not a multiple of three are in the
@@ -170,8 +226,9 @@ Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/ta
   single-nucleotide bars the stage 4 one; see `docs/todo.md`.
 - `04_summarystats_mutability.ipynb`: the tables of `ud mutability`, the share of U_T and of the
   length per region.
-- `05_Ud_estimation.ipynb`: the tables of `ud uobs`, `proportions_by_region_UTwholegenome.png` and
-  `mutrate_by_region_UTwholegenome.png`.
+- `05_Ud_estimation.ipynb`: the tables of `ud uobs`,
+  `proportions_by_region_UTwholegenome_gapflank_6bpomitted.png` and
+  `mutrate_by_region_UTwholegenome_gapflank_6bpomitted.png`.
 - `04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
   `05_Ud_estimation_sitesin_trinucmodel.ipynb`: the same two notebooks for U_T on the sites in the
   trinucleotide model (`proportions_by_region_sitesin_trinucmodel.png`,

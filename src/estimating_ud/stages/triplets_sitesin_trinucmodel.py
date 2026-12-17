@@ -1,35 +1,51 @@
 """Count the Human trinucleotides of the positions the trinucleotide model was fitted on.
 
 U_T on the sites in the trinucleotide model (docs/human_seqtodo_plan.md, chunk 6). For one
-chromosome and each of the eight regions that have a constraint, the raw fragments of
-``<region>/alldata_chrm<chr>/`` are read again, the columns that stage 1 or stage 3 kept of them
-are found as blocks (:mod:`estimating_ud.blocks_sitesin_trinucmodel`), and the Human trinucleotides
-of the blocks are counted with a window that stays inside each block.
+chromosome and each of the nine regions that have a constraint, the columns of its filtered
+trinucleotide alignment are found on the Human genome as blocks
+(:mod:`estimating_ud.blocks_sitesin_trinucmodel`), and the Human trinucleotides of the blocks are
+counted with a window that stays inside each block.
 
-Nothing is counted until the blocks have been compared with the filtered alignment: the kept
-columns of every fragment, in the three species and in the order of the data store, must be the
-next stretch of ``<region>/chrm<chr>/trinucleotide_filtered.fa``, and together the whole file. On
-the first difference the stage stops and writes no table.
+**Every region but cds** is read from what stage 3 wrote for the gap flank ``flank``: the filtered
+alignment ``trinucleotide_filtered_gapflank_<x>bpomitted.fa``, its alnstat file and its stretches
+table. The raw fragments are not opened. Nothing is counted unless
 
-cds has no ``eti`` alignment: every gene is aligned again as stage 1 aligns it
-(``align_cds.gene_alignment_app``). A cds block is cut at the exon junctions of its gene, which
-needs the gene to be the one of the annotation: a gene whose Human record is not its annotated
-coding sequence stops the stage. Genes whose Human coding sequence is not a multiple of three bases
-long enter the comparison with the filtered file and are then left out of the counts (decision 19).
+- the three sequences of the alignment have the length the alnstat file says;
+- the stretches follow one another from the first column of the alignment to its last, each a
+  whole number of trinucleotides with coordinates on the genome;
+- the Human bases of every stretch, as the alignment holds them, are the reference genome at the
+  coordinates of the stretch (the reverse complement for a record written on the minus strand).
 
-The table has one row per region, in the order of ``blocks_sitesin_trinucmodel.REGIONS``:
+The fit of stage 4 is made from the same file; that the three species of the file are the columns
+stage 3 kept is checked there, by :func:`estimating_ud.flank_filter.filter_block`.
 
-    Region, Chromosome, n_fragments, n_blocks, length, n_triplets, AAA, AAC, ..., TTT
+**cds** has no ``eti`` alignment and no gap flank: every gene is aligned again as stage 1 aligns it
+(``align_cds.gene_alignment_app``) and the kept columns, in the three species and in the order of
+the data store, must be ``cds/chrm<chr>/trinucleotide_filtered.fa`` exactly. A cds block is cut at
+the exon junctions of its gene, which needs the gene to be the one of the annotation: a gene whose
+Human record is not its annotated coding sequence stops the stage. Genes whose Human coding sequence
+is not a multiple of three bases long enter the comparison with the filtered file and are then left
+out of the counts (decision 19).
+
+On the first difference the stage stops and writes no table. The table has one row per region, in
+the order of ``blocks_sitesin_trinucmodel.REGIONS``:
+
+    Region, Chromosome, n_fragments, n_blocks, length, aln_length, n_triplets, AAA, AAC, ..., TTT
 
 ``n_fragments`` is the number of fragments (genes for cds) with at least one block, ``n_blocks`` the
 number of pieces counted (blocks after the cuts at exon junctions and strand changes), ``length``
-their bases and ``n_triplets`` the windows counted. A position that the constraint data holds twice
-is counted twice (decision 13); the report says how many there are.
+their bases and ``n_triplets`` the windows counted. ``aln_length`` is the number of columns of the
+filtered alignment the row was counted on: ``length`` for every region but cds, where it is more by
+the bases of the decision 19 genes. ``ud mutability`` compares it with the alnstat file of the
+alignment in the store, so a count of an alignment that has since been written again is refused.
+A position that the constraint data holds twice is counted twice (decision 13); the report says how
+many there are.
 """
 
 from __future__ import annotations
 
 import csv
+import itertools
 from pathlib import Path
 from typing import Callable, NamedTuple
 
@@ -40,16 +56,17 @@ from estimating_ud import triplet_coords, triplet_counts
 from estimating_ud.genic_coords import Gene, build_partition, genes_from_connection
 from estimating_ud.regions import (
     alnstat_path,
-    check_coordinate_named,
+    check_flank,
     filtered_fasta,
     human_triplets_sitesin_trinucmodel_csv,
     raw_dir,
     read_alnstat,
+    stretches_csv,
 )
 from estimating_ud.stages._common import open_fasta_store
 
 SUBMODEL = "trinuc"
-HEADER = ("Region", "Chromosome", "n_fragments", "n_blocks", "length", "n_triplets", *triplet_counts.TRINUCLEOTIDES)
+HEADER = ("Region", "Chromosome", "n_fragments", "n_blocks", "length", "aln_length", "n_triplets", *triplet_counts.TRINUCLEOTIDES)
 
 
 class Reference(NamedTuple):
@@ -83,12 +100,12 @@ def utr_strands(genes: list[Gene]) -> dict[str, bk.StrandMap]:
 
 
 def fragment_members(folder: Path) -> list:
-    """The fragments of a raw folder in the order of the data store, the order stages 1 and 3 concatenate in."""
+    """The genes of the raw cds folder in the order of the data store, the order stage 1 concatenates in."""
     return list(open_fasta_store(folder)[:])
 
 
-def _open_filtered(data_root: Path, region: str, chrm: str) -> bk.FilteredAlignment:
-    path = filtered_fasta(data_root, region, chrm, SUBMODEL)
+def _open_filtered(data_root: Path, region: str, chrm: str, flank: int | None = None) -> bk.FilteredAlignment:
+    path = filtered_fasta(data_root, region, chrm, SUBMODEL, flank)
     if not path.is_file():
         msg = f"{path} is missing: the filtered alignment of {region} must exist before its blocks can be found"
         raise FileNotFoundError(msg)
@@ -99,38 +116,42 @@ def _finish(filtered: bk.FilteredAlignment, data_root: Path, region: str, chrm: 
     filtered.finish(read_alnstat(alnstat_path(data_root, region, chrm, SUBMODEL)))
 
 
-def count_noncds(region: str, chrm: str, data_root: Path, chrom_length: int, strands: bk.StrandMap | None, report) -> bk.RegionBlocks:
-    """The blocks of one non-cds region, checked against its filtered alignment and counted."""
-    folder = raw_dir(data_root, region, chrm)
-    check_coordinate_named(folder, region)
-    filtered = _open_filtered(data_root, region, chrm)
-    counts = bk.RegionBlocks(chrom_length)
-    n_files = n_one_to_one = 0
-    for member in fragment_members(folder):
-        n_files += 1
-        path = folder / member.unique_id
-        found = bk.one_to_one(bk.read_fasta(path), bk.NONCDS_SEPARATOR)
-        if found is None:
-            continue
-        n_one_to_one += 1
-        seqs = {species: seq for species, (_, seq) in found.items()}
-        if len({len(seq) for seq in seqs.values()}) != 1:
-            continue  # not an alignment: the loader of stage 3 refuses it too
-        blocks = bk.good_triplet_blocks([seqs[name] for name in bk.NAMES])
-        if not blocks:
-            continue
-        filtered.take(path.name, {name: bk.kept_columns(seqs[name], blocks) for name in bk.NAMES})
-        record = bk.parse_record_name(found["Human"][0])
-        if record.chrm != chrm:
-            msg = f"{region}: {path.name} holds a Human record of chromosome {record.chrm}, not {chrm}"
-            raise bk.BlocksError(msg)
-        try:
-            counts.add(bk.noncds_pieces(seqs["Human"], record, blocks, strands))
-        except bk.BlocksError as error:
-            msg = f"{region}: {path.name}: {error}"
-            raise bk.BlocksError(msg) from error
-    _finish(filtered, data_root, region, chrm)
-    report(f"{region}: {n_files} fragments, {n_one_to_one} one-to-one, {counts.n_fragments} with a block")
+def count_noncds(
+    region: str, chrm: str, data_root: Path, flank: int, genome: numpy.ndarray, strands: bk.StrandMap | None, report
+) -> bk.RegionBlocks:
+    """The stretches stage 3 kept of one non-cds region, checked against the genome and counted."""
+    filtered = _open_filtered(data_root, region, chrm, flank)
+    table = stretches_csv(data_root, region, chrm, SUBMODEL, flank)
+    stated = alnstat_path(data_root, region, chrm, SUBMODEL, flank)
+    for path in (table, stated):
+        if not path.is_file():
+            msg = (
+                f"{path} is missing: stage 3 writes it beside {filtered.path.name} "
+                f"(ud filter-noncds --chrm {chrm} --submodel {SUBMODEL} --gap-flank {flank})"
+            )
+            raise FileNotFoundError(msg)
+    if read_alnstat(stated) != filtered.length:
+        msg = f"{region}: {filtered.path} holds {filtered.length} columns, its alnstat file says {read_alnstat(stated)}"
+        raise bk.BlocksError(msg)
+    stretches = bk.read_stretches(table, filtered.length)
+    human = triplet_counts.encode(filtered.seqs["Human"])
+    if (human == triplet_counts.UNKNOWN).any():
+        msg = f"{region}: the Human sequence of {filtered.path} holds characters that are not A, C, G or T"
+        raise bk.BlocksError(msg)
+    counts = bk.RegionBlocks(len(genome))
+    for fragment, rows in itertools.groupby(stretches, key=lambda stretch: stretch.fragment):
+        pieces = []
+        for stretch in rows:
+            written = human[stretch.aln_start : stretch.aln_stop]
+            try:
+                bk.check_on_genome(written, stretch, genome)
+                pieces += bk.stretch_pieces(written, stretch, strands)
+            except bk.BlocksError as error:
+                msg = f"{region}: {fragment}: {error}"
+                raise bk.BlocksError(msg) from error
+        counts.add(pieces)
+    counts.aln_length = filtered.length
+    report(f"{region}: {len(stretches)} stretches of {counts.n_fragments} fragments, {filtered.length} columns of {filtered.path.name}")
     return counts
 
 
@@ -183,6 +204,7 @@ def count_cds(chrm: str, data_root: Path, reference: Reference, report) -> bk.Re
             continue
         counts.add(bk.cds_pieces(seqs["Human"], gene, blocks))
     _finish(filtered, data_root, region, chrm)
+    counts.aln_length = filtered.length
     report(f"cds: {n_files} genes, {n_aligned} aligned, {counts.n_fragments} counted")
     for name, coding_length, bases in left_out:
         report(f"cds: {name} left out (decision 19): Human coding length {coding_length}, not a multiple of three; {bases} bases in its blocks")
@@ -201,21 +223,27 @@ def write_table(path: Path, chrm: str, counts: dict[str, bk.RegionBlocks]) -> No
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(HEADER)
         for region, count in counts.items():
-            writer.writerow((region, chrm, count.n_fragments, count.n_blocks, count.length, count.n_triplets, *(int(n) for n in count.table)))
+            row = (region, chrm, count.n_fragments, count.n_blocks, count.length, count.aln_length, count.n_triplets)
+            writer.writerow((*row, *(int(n) for n in count.table)))
 
 
-def run(chrm: str, data_root: Path, regions=tuple(bk.REGIONS), report: Callable[[str], None] | None = None) -> Path:
-    """Write ``<data root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv``; return its path.
+def run(
+    chrm: str, data_root: Path, flank: int, regions=tuple(bk.REGIONS), report: Callable[[str], None] | None = None
+) -> Path:
+    """Write ``<data root>/human_triplets_sitesin_trinucmodel_gapflank_<x>bpomitted/chrm<chr>.csv``; return its path.
 
-    ``report`` is called with one line per thing worth knowing (fragments used, genes left out,
-    positions held twice). Raises, and writes nothing, if the blocks of a region are not its
-    filtered alignment or a cds gene cannot be placed on the genome. A table of this chromosome
-    written by an earlier run is removed first, so a run that stops never leaves one behind for
-    ``ud mutability`` to read.
+    ``flank`` is the gap flank of stage 3: it names the alignments and stretches tables read for the
+    non-cds regions and the folder written; it has no default. ``report`` is called with one line
+    per thing worth knowing (stretches used, genes left out, positions held twice). Raises, and
+    writes nothing, if the stretches of a region are not its filtered alignment or not the genome,
+    if the cds blocks are not the filtered cds alignment, or if a cds gene cannot be placed on the
+    genome. A table of this chromosome written by an earlier run is removed first, so a run that
+    stops never leaves one behind for ``ud mutability`` to read.
     """
     data_root = Path(data_root)
+    check_flank(flank)
     report = report or (lambda line: None)
-    path = human_triplets_sitesin_trinucmodel_csv(data_root, chrm)
+    path = human_triplets_sitesin_trinucmodel_csv(data_root, chrm, flank)
     path.unlink(missing_ok=True)
     reference = load_reference(data_root, chrm)
     strands = utr_strands(reference.genes)
@@ -225,7 +253,7 @@ def run(chrm: str, data_root: Path, regions=tuple(bk.REGIONS), report: Callable[
             if region == "cds":
                 count = count_cds(chrm, data_root, reference, report)
             else:
-                count = count_noncds(region, chrm, data_root, len(reference.genome), strands.get(region), report)
+                count = count_noncds(region, chrm, data_root, flank, reference.genome, strands.get(region), report)
         except bk.BlocksError as error:
             msg = f"chromosome {chrm}: no table written: {error}"
             raise bk.BlocksError(msg) from error

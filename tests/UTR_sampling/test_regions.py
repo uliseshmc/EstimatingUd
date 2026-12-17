@@ -19,17 +19,17 @@ def test_genic_regions_are_registered_as_noncds_regions():
     assert len(regions.REGIONS) == 10 and len(set(regions.REGIONS)) == 10
 
 
-def test_intergenic_rna_is_a_region_of_the_constraint_and_of_no_ut_table():
-    # stages 3 to 5 take it from these lists; the U_T commands and notebooks 04 and 05 take theirs from
-    # REGION_LABELS, which stays at the eight regions that have a U_T
+def test_intergenic_rna_is_a_region_of_the_constraint_and_of_both_u_t():
+    # stages 3 to 5 take it from these lists, and both U_T take the nine of CONSTRAINT_REGION_LABELS
+    # (stages.mutability.Sites.ut_regions, tests/test_summary_tables.py). There is no list of eight any more.
     name = "intergenic_RNA"
     assert regions.REGIONS[-1] == regions.NONCDS_REGIONS[-1] == regions.CONSTRAINT_REGIONS[-1] == name
     assert name in regions.COORDINATE_NAMED_REGIONS
-    assert name not in regions.REGION_LABELS and name not in regions.FIGURE_REGIONS and len(regions.FIGURE_REGIONS) == 8
-    assert list(regions.CONSTRAINT_REGION_LABELS) == [*regions.FIGURE_REGIONS, name]
+    assert not hasattr(regions, "REGION_LABELS") and not hasattr(regions, "FIGURE_REGIONS")
+    assert list(regions.CONSTRAINT_REGION_LABELS)[-1] == name and len(regions.CONSTRAINT_REGION_LABELS) == 9
     assert sorted(regions.CONSTRAINT_REGION_LABELS) == sorted(regions.CONSTRAINT_REGIONS)
     assert regions.CONSTRAINT_REGION_LABELS[name] == "Intergenic RNA"
-    assert {k: v for k, v in regions.CONSTRAINT_REGION_LABELS.items() if k != name} == regions.REGION_LABELS
+    assert regions.NEUTRAL_REGION not in regions.CONSTRAINT_REGION_LABELS
     # its files carry the gap-flank label like those of every non-cds region
     assert regions.filtered_fasta(Path("/data"), name, "22", "trinuc", 6) == (
         Path("/data") / name / "chrm22" / "trinucleotide_filtered_gapflank_6bpomitted.fa"

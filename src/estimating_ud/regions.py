@@ -23,6 +23,8 @@ label are those of the filter used until 2026-12-15; nothing writes them any mor
 
     <data_root>/human_triplets/chrm<chr>.csv           trinucleotide counts per region, from the genome
     <data_root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv   the same counts on the blocks of the filtered alignments
+    <data_root>/annotations_coordinates/genomic_regions/<region>.bed   where each of the eleven regions of triplet_coords
+                                                       lies on the genome, every chromosome in one file (ud regions-bed)
     <data_root>/<region>/quality_aligned_chrm<chr>/    sp_score-filtered alignment and its fit (ud quality)
     <data_root>/methylation_coordinates/               sperm CpG methylation (docs/methylation_data.md). The folder itself holds
                                                        the final tables, the original archive, the summary and liftover_data/;
@@ -87,7 +89,8 @@ REGIONS = [
     "proximal5IG",
     "proximal3IG",
     # the RNA genes outside the protein-coding gene spans (rna_coords.py); a region of stages 3 to 5
-    # since 2026-12-16, for its constraint only: no U_T command counts it (docs/todo.md)
+    # since 2026-12-16 and of the whole-genome U_T since 2026-12-17; the U_T on the sites in the
+    # trinucleotide model does not count it (docs/todo.md)
     "intergenic_RNA",
 ]
 # regions whose location comes from the genic_coordinates tables (ud genic-coords)
@@ -109,12 +112,12 @@ QUALITY_REGIONS = ["intergenicAR"]
 QUALITY_WINDOW = 60
 QUALITY_THRESHOLD = 0.5
 
-# The eight regions of the U_T and U_obs tables and figures (ud mutability, ud uobs, notebooks 04 and
-# 05), in the order of the x axis, and the names shown there. intergenicAR is the neutral reference
-# and has no constraint, so it is not among them. intergenic_RNA has a constraint and no U_T yet, so
-# it is not among them either (user's decision, 2026-12-16: the constraint only): adding it here makes
-# those commands and notebooks ask for a U_T that nothing has counted.
-REGION_LABELS = {
+# Every region of CONSTRAINT_REGIONS, in the order of the x axis of the figures, and the name shown
+# there. intergenicAR is the neutral reference and has no constraint, so it is not among them. These
+# are the regions of the constraint figure (notebook 02) and the regions that get a U_T, across the
+# whole genome and on the sites in the trinucleotide model alike (stages.mutability.Sites.ut_regions;
+# the second counts intergenic_RNA since it reads the gap-flank alignments).
+CONSTRAINT_REGION_LABELS = {
     "cds": "CDS",
     "introns": "Intron",
     "intronsAR": "Intronic AR",
@@ -123,11 +126,8 @@ REGION_LABELS = {
     "proximal5IG": "Proximal 5' IG",
     "proximal3IG": "Proximal 3' IG",
     "distalIG": "Distal IG",
+    "intergenic_RNA": "Intergenic RNA",
 }
-FIGURE_REGIONS = list(REGION_LABELS)
-# The regions of the constraint figure (notebook 02) and their names: every region of
-# CONSTRAINT_REGIONS, so the eight above and intergenic_RNA.
-CONSTRAINT_REGION_LABELS = {**REGION_LABELS, "intergenic_RNA": "Intergenic RNA"}
 
 
 def check_submodel(submodel: str) -> str:
@@ -217,10 +217,24 @@ def human_triplets_csv(data_root: Path, chrm: str) -> Path:
     return Path(data_root) / "human_triplets" / f"chrm{chrm}.csv"
 
 
-def human_triplets_sitesin_trinucmodel_csv(data_root: Path, chrm: str) -> Path:
-    """Trinucleotide counts of the eight regions of one chromosome, counted on the blocks of the filtered
-    alignments (``ud triplets-sitesin-trinucmodel``)."""
-    return Path(data_root) / "human_triplets_sitesin_trinucmodel" / f"chrm{chrm}.csv"
+def human_triplets_sitesin_trinucmodel_csv(data_root: Path, chrm: str, flank: int | None) -> Path:
+    """Trinucleotide counts of the regions of one chromosome that have a constraint, counted on the
+    filtered alignments of gap flank ``flank`` (``ud triplets-sitesin-trinucmodel``).
+
+    ``flank`` has no default: the folder carries its label. ``None`` names the folder of the tables
+    of 2026-12-08 (eight regions, the filter without a flank), which nothing writes any more.
+    """
+    return Path(data_root) / f"human_triplets_sitesin_trinucmodel{gapflank_label(flank)}" / f"chrm{chrm}.csv"
+
+
+def genomic_regions_bed_dir(data_root: Path) -> Path:
+    """The BED files of where the eleven regions of ``triplet_coords`` lie on the Human genome (``ud regions-bed``)."""
+    return Path(data_root) / "annotations_coordinates" / "genomic_regions"
+
+
+def genomic_region_bed(data_root: Path, region: str) -> Path:
+    """The positions of one region on every chromosome: chromosome, start, stop; no header."""
+    return genomic_regions_bed_dir(data_root) / f"{region}.bed"
 
 
 METHYLATION_ARCHIVE = "GSE222340_RAW.tar"

@@ -1,13 +1,13 @@
 """Tests of ``ud triplets-sitesin-trinucmodel`` on a made-up chromosome (docs/human_seqtodo_plan.md, chunk 6).
 
-The raw fragments are written here. The filtered cds alignment they are compared with is written by
-the real stage 1; those of the other regions by the filter stage 3 used until 2026-12-15
-(``omit_degenerates`` on the whole fragment), which :func:`filter_without_a_flank` runs here: the
-command still reads the alignments of that filter (docs/todo.md), and stage 3 no longer writes
-them. What the stage must count is worked out a second way, base by base: a
-position is in a piece with its neighbour when both are kept by the filter, lie in the same block,
-are next to each other on the genome and are read in the same direction; the trinucleotides of a
-piece are then read off the chromosome itself.
+The raw fragments are written here. The filtered alignments the command reads are written by the
+real stages: the cds alignment by stage 1, those of the other regions, with their alnstat files and
+stretches tables, by stage 3 with its gap flank. What the stage must count is worked out a second
+way, base by base and without the stretches tables: a column is kept when it lies more than the
+flank from every gap and its trinucleotide, read from the first column of its slice, holds only
+bases in the three species; a kept position is in a piece with its neighbour when both lie in the
+same run of kept trinucleotides, are next to each other on the genome and are read in the same
+direction; the trinucleotides of a piece are then read off the chromosome itself.
 """
 
 import collections
@@ -21,15 +21,17 @@ from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import genic_coords as gc
 from estimating_ud import regions
 from estimating_ud import triplet_counts as tn
-from estimating_ud import apps
-from estimating_ud.stages import _common, align_cds
+from estimating_ud.stages import align_cds, filter_noncds
 from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
 
 CHRM = "22"
 LENGTH = 5000
 STOPS = ("TAA", "TAG", "TGA")
 SENSE = [a + b + c for a in "ACGT" for b in "ACGT" for c in "ACGT" if a + b + c not in STOPS]
-TESTED = ("cds", "utr5", "utr3", "introns", "distalIG")
+TESTED = ("cds", "utr5", "utr3", "introns", "distalIG", "intergenic_RNA")
+NONCDS_TESTED = TESTED[1:]
+FLANK = regions.GAP_FLANK  # the gap flank of stage 3
+COUNT_FOLDER = "human_triplets_sitesin_trinucmodel_gapflank_6bpomitted"
 
 
 def revcomp(sequence):
@@ -129,7 +131,7 @@ def fragment(sequence, start, stop, strand, rng, human_gap=None, masked=None, or
 
 
 def write_raw(root, sequence, seed=3):
-    """The raw folders of cds and four other regions on chromosome 22."""
+    """The raw folders of cds and five other regions on chromosome 22."""
     rng = random.Random(seed)
 
     def raw(region, name, records):
@@ -177,26 +179,16 @@ def write_raw(root, sequence, seed=3):
     # distalIG: named as eti names a fragment of an interval; one position range held by two fragments
     raw("distalIG", f"homo_sapiens-{CHRM}-3500-3900-0.fa", fragment(sequence, 3500, 3700, 1, rng, human_gap=(100, 7), orang_gap=(150, 160)))
     raw("distalIG", f"homo_sapiens-{CHRM}-3500-3900-1.fa", fragment(sequence, 3650, 3900, -1, rng, masked=(10, 14), chimp_n=120))
-
-
-def filter_without_a_flank(root, region):
-    """``trinucleotide_filtered.fa`` of a non-cds region as stage 3 wrote it until 2026-12-15."""
-    from cogent3 import get_app
-
-    app = get_app("load_aligned", moltype="dna") + apps.renamer_noncds_aligned() + _common.omit_degenerates("trinuc")
-    alns = _common.concat_completed(app, _common.open_fasta_store(regions.raw_dir(root, region, CHRM)))
-    file_out = regions.filtered_fasta(root, region, CHRM, "trinuc")
-    file_out.parent.mkdir(parents=True, exist_ok=True)
-    alns.write(str(file_out))
-    regions.write_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc"), len(alns))
+    # intergenic_RNA: read on the plus strand whatever the record; a minus record with a gap and a masked
+    # repeat, and a plus record
+    raw("intergenic_RNA", f"homo_sapiens-{CHRM}-4450-4650.fa", fragment(sequence, 4450, 4650, -1, rng, human_gap=(80, 3), masked=(140, 152)))
+    raw("intergenic_RNA", f"homo_sapiens-{CHRM}-4700-4790.fa", fragment(sequence, 4700, 4790, 1, rng, orang_gap=(30, 31)))
 
 
 def filter_with_the_pipeline(root):
-    """``trinucleotide_filtered.fa`` of every tested region: stage 1, and the earlier filter of stage 3."""
+    """The filtered trinucleotide alignment of every tested region: stage 1, and stage 3 with its gap flank."""
     align_cds.run(CHRM, "trinuc", root)
-    for region in TESTED:
-        if region != "cds":
-            filter_without_a_flank(root, region)
+    filter_noncds.run(CHRM, "trinuc", root, regions=NONCDS_TESTED, flank=FLANK)
 
 
 @pytest.fixture(scope="module")
@@ -229,8 +221,27 @@ def strand_of_position(region):
     return {position: (strands.pop() if len(strands) == 1 else 0) for position, strands in owners.items()}
 
 
-def kept_bases_of_fragment(records, separator):
-    """[(block number, Human base number)] of the columns the filter keeps, or None if the fragment is dropped."""
+def slices_by_hand(seqs, flank):
+    """[start, stop) of the runs of columns that lie more than ``flank`` columns from every gap of ``seqs``."""
+    n = len(seqs[0])
+    gap = [any(seq[column] == "-" for seq in seqs) for column in range(n)]
+    free = [not any(gap[max(0, column - flank):column + flank + 1]) for column in range(n)]
+    found, start = [], None
+    for column in range(n + 1):
+        if column < n and free[column]:
+            start = column if start is None else start
+        elif start is not None:
+            found.append((start, column))
+            start = None
+    return found
+
+
+def kept_bases_of_fragment(records, separator, flank=None):
+    """[(block number, Human base number)] of the columns the filter keeps, or None if the fragment is dropped.
+
+    Without ``flank`` the trinucleotides are read from the first column of the fragment (stage 1, cds).
+    With it they are read from the first column of each slice (stage 3).
+    """
     seqs = collections.defaultdict(list)
     for name, seq in records:
         seqs[name.split(separator)[0]].append(seq)
@@ -238,15 +249,18 @@ def kept_bases_of_fragment(records, separator):
     if any(len(seqs[s]) != 1 for s in species):
         return None
     human, chimp, orang = (seqs[s][0] for s in species)
-    kept, block, base, in_block = [], 0, 0, False
-    for column in range(0, len(human) - len(human) % 3, 3):
-        good = all(c in "ACGT" for seq in (human, chimp, orang) for c in seq[column:column + 3])
-        if good:
-            if not in_block:
-                block += 1
-            kept += [(block, base + i) for i in range(3)]
-        in_block = good
-        base += sum(c != "-" for c in human[column:column + 3])
+    slices = [(0, len(human))] if flank is None else slices_by_hand((human, chimp, orang), flank)
+    kept, block = [], 0
+    for start, stop in slices:
+        in_block = False
+        for column in range(start, stop - (stop - start) % 3, 3):
+            good = all(c in "ACGT" for seq in (human, chimp, orang) for c in seq[column:column + 3])
+            if good:
+                if not in_block:
+                    block += 1
+                base = sum(c != "-" for c in human[:column])
+                kept += [(block, base + i) for i in range(3)]
+            in_block = good
     return kept
 
 
@@ -292,7 +306,7 @@ def by_hand(root, sequence, region):
     pieces, n_fragments, positions = [], 0, []
     for path in sorted(regions.raw_dir(root, region, CHRM).glob("*.fa")):
         records = [(name, seq.decode()) for name, seq in bk.read_fasta(path)]
-        kept = kept_bases_of_fragment(records, ":")
+        kept = kept_bases_of_fragment(records, ":", FLANK)
         if not kept:
             continue
         n_fragments += 1
@@ -342,14 +356,26 @@ def read_table(path):
 
 
 def row_as_counts(header, row):
-    return int(row[2]), int(row[3]), int(row[4]), {name: int(n) for name, n in zip(header[6:], row[6:]) if int(n)}
+    return int(row[2]), int(row[3]), int(row[4]), {name: int(n) for name, n in zip(header[7:], row[7:]) if int(n)}
+
+
+def stretches_of(root, region):
+    """(Human bases of the filtered alignment as codes, its stretches) of a non-cds region."""
+    filtered = bk.FilteredAlignment(regions.filtered_fasta(root, region, CHRM, "trinuc", FLANK))
+    table = regions.stretches_csv(root, region, CHRM, "trinuc", FLANK)
+    return tn.encode(filtered.seqs["Human"]), bk.read_stretches(table, filtered.length)
 
 
 # ---- the stage
 
 
 def test_path_helpers(tmp_path):
-    assert regions.human_triplets_sitesin_trinucmodel_csv(tmp_path, "7") == tmp_path / "human_triplets_sitesin_trinucmodel" / "chrm7.csv"
+    assert regions.human_triplets_sitesin_trinucmodel_csv(tmp_path, "7", 6) == tmp_path / COUNT_FOLDER / "chrm7.csv"
+    assert regions.human_triplets_sitesin_trinucmodel_csv(tmp_path, "7", 10).parent.name == "human_triplets_sitesin_trinucmodel_gapflank_10bpomitted"
+    # without a flank: the folder of the tables of 2026-12-08, which nothing writes any more
+    assert regions.human_triplets_sitesin_trinucmodel_csv(tmp_path, "7", None).parent.name == "human_triplets_sitesin_trinucmodel"
+    with pytest.raises(TypeError):
+        regions.human_triplets_sitesin_trinucmodel_csv(tmp_path, "7")
     regions.write_alnstat(tmp_path / "x_alnstat.txt", 1234)
     assert regions.read_alnstat(tmp_path / "x_alnstat.txt") == 1234
     (tmp_path / "bad.txt").write_text("length 12")
@@ -366,37 +392,71 @@ def test_the_made_up_chromosome_is_what_the_comments_say(made_up):
     utr3 = strand_of_position("utr3")
     assert {utr3[p] for p in range(2850, 2950)} == {1} and {utr3[p] for p in range(2950, 3000)} == {0}
     assert {utr3[p] for p in range(3000, 3100)} == {-1}
+    assert regions.filtered_fasta(root, "cds", CHRM, "trinuc").name == "trinucleotide_filtered.fa"
     for region in TESTED:
-        assert regions.filtered_fasta(root, region, CHRM, "trinuc").is_file()
+        # cds takes no flank, whatever is passed
+        assert regions.filtered_fasta(root, region, CHRM, "trinuc", FLANK).is_file()
+    for region in NONCDS_TESTED:
+        assert regions.filtered_fasta(root, region, CHRM, "trinuc", FLANK).name == "trinucleotide_filtered_gapflank_6bpomitted.fa"
+        assert regions.stretches_csv(root, region, CHRM, "trinuc", FLANK).is_file()
+        # the files of the filter without a flank are not there: nothing reads them
+        assert not regions.filtered_fasta(root, region, CHRM, "trinuc").exists()
+        # the gap flank removed something: fewer columns than the trinucleotides of whole fragments
+        whole = sum(
+            len(kept_bases_of_fragment([(n, q.decode()) for n, q in bk.read_fasta(path)], ":") or ())
+            for path in regions.raw_dir(root, region, CHRM).glob("*.fa")
+        )
+        assert regions.read_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc", FLANK)) < whole, region
 
 
-def test_run_counts_the_blocks_of_every_region(reference):
+def test_run_counts_the_stretches_of_every_region(reference):
     root, sequence = reference
     lines = []
-    path = stage.run(CHRM, root, regions=TESTED, report=lines.append)
-    assert path == root / "human_triplets_sitesin_trinucmodel" / f"chrm{CHRM}.csv"
+    path = stage.run(CHRM, root, FLANK, regions=TESTED, report=lines.append)
+    assert path == root / COUNT_FOLDER / f"chrm{CHRM}.csv"
     header, rows = read_table(path)
-    assert header[:6] == ["Region", "Chromosome", "n_fragments", "n_blocks", "length", "n_triplets"]
-    assert header[6:] == list(tn.TRINUCLEOTIDES) and len(header) == 70
+    assert header[:7] == ["Region", "Chromosome", "n_fragments", "n_blocks", "length", "aln_length", "n_triplets"]
+    assert header[7:] == list(tn.TRINUCLEOTIDES) and len(header) == 71
     assert list(rows) == list(TESTED) and {row[1] for row in rows.values()} == {CHRM}
 
-    for region in TESTED[1:]:
+    for region in NONCDS_TESTED:
         n_fragments, n_blocks, length, table, positions = by_hand(root, sequence, region)
         assert row_as_counts(header, rows[region]) == (n_fragments, n_blocks, length, table), region
-        assert int(rows[region][5]) == sum(table.values())
-        # the length is that of the filtered alignment the constraint is fitted on
-        assert length == regions.read_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc")), region
+        assert int(rows[region][6]) == sum(table.values())
+        # the length is that of the filtered alignment the constraint is fitted on, and the table says so
+        assert length == regions.read_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc", FLANK)), region
+        assert int(rows[region][5]) == length
         distinct = len(set(positions))
         assert f"{distinct} distinct positions" in next(line for line in lines if line.startswith(f"{region}: ") and "blocks" in line)
 
     # what each region was built to show
     assert int(rows["utr5"][2]) == 3 and int(rows["utr3"][2]) == 4
-    assert int(rows["introns"][2]) == 2  # two of the four intron fragments are not one-to-one
-    assert "introns: 4 fragments, 2 one-to-one, 2 with a block" in lines
-    # the two distalIG fragments both hold 3650-3700: counted twice (decision 13), and reported
+    assert int(rows["introns"][2]) == 2  # two of the four intron fragments are not one-to-one: stage 3 skipped them
+    introns = next(line for line in lines if line.startswith("introns: ") and "stretches" in line)
+    assert " stretches of 2 fragments, " in introns and introns.endswith("columns of trinucleotide_filtered_gapflank_6bpomitted.fa")
+    # the two distalIG fragments both hold 3666-3700: counted twice (decision 13), and reported
     distal = next(line for line in lines if line.startswith("distalIG: ") and "blocks" in line)
     assert "held by more than one block" in distal and " 0 held" not in distal
     assert next(line for line in lines if line.startswith("utr5: ") and "blocks" in line).count(" 0 held by more than one block") == 1
+
+
+@pytest.mark.parametrize("region", ["introns", "distalIG", "intergenic_RNA"])
+def test_a_record_written_on_the_minus_strand_is_read_on_the_plus_strand(reference, region):
+    root, sequence = reference
+    human, stretches = stretches_of(root, region)
+    assert {stretch.strand for stretch in stretches} >= {-1}  # the region holds a minus record
+    header, rows = read_table(stage.run(CHRM, root, FLANK, regions=(region,)))
+    # every stretch read off the plus strand of the chromosome, wherever its record is written
+    plus = collections.Counter()
+    for stretch in stretches:
+        read = sequence[stretch.genome_start:stretch.genome_stop]
+        plus.update(read[i:i + 3] for i in range(len(read) - 2))
+    assert row_as_counts(header, rows[region])[3] == dict(plus)
+    # counted as the filtered file holds them, the minus records would give other trinucleotides
+    as_written = bk.RegionBlocks()
+    for stretch in stretches:
+        as_written.add([((stretch.genome_start, stretch.genome_stop), human[stretch.aln_start:stretch.aln_stop])])
+    assert as_written.n_triplets == sum(plus.values()) and tn.table_as_dict(as_written.table) != dict(plus)
 
 
 def test_utr_blocks_are_cut_where_the_strand_changes(reference):
@@ -404,37 +464,38 @@ def test_utr_blocks_are_cut_where_the_strand_changes(reference):
     _, _, _, _, positions = by_hand(root, sequence, "utr3")
     # the fragment over 2850-3100 holds kept bases on both sides of 2950 and of 3000, so it was cut there
     assert {2949, 2950, 2999, 3000} <= set(positions)
-    path = stage.run(CHRM, root, regions=("utr3",))
+    path = stage.run(CHRM, root, FLANK, regions=("utr3",))
     header, rows = read_table(path)
     n_fragments, n_blocks, length, table, _ = by_hand(root, sequence, "utr3")
     assert row_as_counts(header, rows["utr3"]) == (n_fragments, n_blocks, length, table)
-    # reading everything on the strand of its record instead gives other trinucleotides
+    # reading every stretch on the plus strand instead gives fewer pieces and other trinucleotides
     counts = bk.RegionBlocks()
-    for fragment_path in sorted(regions.raw_dir(root, "utr3", CHRM).glob("*.fa")):
-        found = bk.one_to_one(bk.read_fasta(fragment_path), ":")
-        seqs = [found[name][1] for name in bk.NAMES]
-        counts.add(bk.noncds_pieces(seqs[0], bk.parse_record_name(found["Human"][0]), bk.good_triplet_blocks(seqs)))
-    assert counts.length == length and counts.n_blocks < n_blocks
+    human, stretches = stretches_of(root, "utr3")
+    for stretch in stretches:
+        counts.add(bk.stretch_pieces(human[stretch.aln_start:stretch.aln_stop], stretch))
+    assert counts.length == length and counts.n_blocks == len(stretches) < n_blocks
     assert tn.table_as_dict(counts.table) != table
 
 
 def test_cds_is_aligned_again_cut_at_exon_junctions_and_decision_19_genes_are_left_out(reference):
     root, sequence = reference
     lines = []
-    path = stage.run(CHRM, root, regions=("cds",), report=lines.append)
+    path = stage.run(CHRM, root, FLANK, regions=("cds",), report=lines.append)
     header, rows = read_table(path)
     n_fragments, n_blocks, length, table, left_out = cds_by_hand(root, sequence)
     assert row_as_counts(header, rows["cds"]) == (n_fragments, n_blocks, length, table)
     assert n_fragments == 4  # P, M, Q and R; TWO and LONE are not one-to-one, D is left out
     assert "cds: 7 genes, 5 aligned, 4 counted" in lines
     # D entered the comparison with the filtered file and was then left out: the cds length is below
-    # that of the filtered alignment by exactly its bases
+    # that of the filtered alignment by exactly its bases, and the table holds both lengths
     assert left_out > 0
-    assert length + left_out == regions.read_alnstat(regions.alnstat_path(root, "cds", CHRM, "trinuc"))
+    assert length + left_out == regions.read_alnstat(regions.alnstat_path(root, "cds", CHRM, "trinuc")) == int(rows["cds"][5])
     assert any(line.startswith("cds: D left out (decision 19): Human coding length 62") and f"{left_out} bases" in line for line in lines)
-    assert int(rows["cds"][5]) == sum(table.values())
+    assert int(rows["cds"][6]) == sum(table.values())
+    # the cds alignment has no gap flank: another flank reads the same file and gives the same row
+    other = tmp_cds_row(root, flank=2)
+    assert other == rows["cds"]
     # the junctions of M fall inside a codon, so some pieces are not multiples of three
-    counts = bk.RegionBlocks()
     aligned = align_cds.gene_alignment_app()(str(regions.raw_dir(root, "cds", CHRM) / "M.fa")).to_dict()
     blocks = bk.good_triplet_blocks([aligned[name] for name in bk.NAMES])
     pieces = bk.cds_pieces(aligned["Human"], BY_ID["M"], blocks)
@@ -442,85 +503,219 @@ def test_cds_is_aligned_again_cut_at_exon_junctions_and_decision_19_genes_are_le
     assert {2050, 1950, 1800, 1699} <= {p for (start, stop), _ in pieces for p in (start, stop - 1)}  # cut at the exon ends
 
 
+def tmp_cds_row(root, flank):
+    path = stage.run(CHRM, root, flank, regions=("cds",))
+    assert path.parent.name == f"human_triplets_sitesin_trinucmodel_gapflank_{flank}bpomitted"
+    row = read_table(path)[1]["cds"]
+    path.unlink()
+    path.parent.rmdir()
+    return row
+
+
 def test_a_cds_gene_that_is_not_the_annotated_one_stops_the_stage(monkeypatch, made_up, tmp_path):
     root, sequence = made_up
     moved = [g if g.stable_id != "Q" else gene("Q", 1, [(2600, 3000)], [(2703, 2853)]) for g in GENES]
     monkeypatch.setattr(stage, "load_reference", lambda data_root, chrm: stage.Reference(moved, tn.encode(sequence)))
-    monkeypatch.setattr(stage, "human_triplets_sitesin_trinucmodel_csv", lambda data_root, chrm: tmp_path / "out.csv")
+    monkeypatch.setattr(stage, "human_triplets_sitesin_trinucmodel_csv", lambda data_root, chrm, flank: tmp_path / "out.csv")
     with pytest.raises(bk.BlocksError, match=r"chromosome 22: no table written: cds: the exon junctions of these genes cannot be placed: Q \(its Human record"):
-        stage.run(CHRM, root, regions=("cds", "utr5"))
+        stage.run(CHRM, root, FLANK, regions=("cds", "utr5"))
     assert not (tmp_path / "out.csv").exists()
 
     without = [g for g in GENES if g.stable_id != "R"]
     monkeypatch.setattr(stage, "load_reference", lambda data_root, chrm: stage.Reference(without, tn.encode(sequence)))
     with pytest.raises(bk.BlocksError, match=r"R \(not a protein-coding gene of chromosome 22"):
-        stage.run(CHRM, root, regions=("cds",))
+        stage.run(CHRM, root, FLANK, regions=("cds",))
     assert not (tmp_path / "out.csv").exists()
+
+
+def test_the_flank_has_no_default_and_names_what_is_read(reference):
+    root, _ = reference
+    with pytest.raises(TypeError):
+        stage.run(CHRM, root)
+    for flank in (None, -1, "6"):
+        with pytest.raises(ValueError, match="gap flank"):
+            stage.run(CHRM, root, flank, regions=("utr5",))
+    # stage 3 was run with a flank of 6: there is nothing to count for another
+    with pytest.raises(FileNotFoundError, match="trinucleotide_filtered_gapflank_2bpomitted.fa is missing"):
+        stage.run(CHRM, root, 2, regions=("utr5",))
 
 
 @pytest.fixture
 def copy_of(reference, tmp_path):
-    """A copy of the made-up data root that a test may spoil."""
+    """A copy of the made-up data root that a test may spoil, holding the count table of a run that went well."""
     import shutil
 
     root, sequence = reference
     copy = tmp_path / "root"
     shutil.copytree(root, copy)
+    stage.run(CHRM, copy, FLANK, regions=TESTED)
+    assert count_table(copy).exists()
     return copy
 
 
-def change_filtered(root, region, change):
-    path = regions.filtered_fasta(root, region, CHRM, "trinuc")
+def count_table(root):
+    return regions.human_triplets_sitesin_trinucmodel_csv(root, CHRM, FLANK)
+
+
+def change_filtered(root, region, change, alnstat=False):
+    """Write the filtered alignment of ``region`` again with ``change(name, sequence)``; with ``alnstat`` its length too."""
+    path = regions.filtered_fasta(root, region, CHRM, "trinuc", FLANK)
     records = dict(bk.read_fasta(path))
     records = {name: change(name, seq.decode()) for name, seq in records.items()}
     write_fasta(path, records.items())
+    if alnstat:
+        regions.write_alnstat(regions.alnstat_path(root, region, CHRM, "trinuc", FLANK), len(records["Human"]))
 
 
-@pytest.mark.parametrize("region", ["introns", "cds"])
-def test_the_check_fails_when_one_base_of_the_filtered_file_differs(copy_of, region):
-    def one_base(name, seq):
-        if name != "Chimpanzee":
+def change_stretches(root, region, change):
+    """Write the stretches table of ``region`` again with ``change(rows)``, rows as lists of text fields."""
+    path = regions.stretches_csv(root, region, CHRM, "trinuc", FLANK)
+    with path.open(newline="") as handle:
+        header, *rows = csv.reader(handle)
+    with path.open("w", newline="") as handle:
+        csv.writer(handle, lineterminator="\n").writerows([header, *change(rows)])
+
+
+def one_base(species, column=40):
+    def change(name, seq):
+        if name != species:
             return seq
-        return seq[:40] + ("A" if seq[40] != "A" else "C") + seq[41:]
+        return seq[:column] + ("A" if seq[column] != "A" else "C") + seq[column + 1:]
 
-    change_filtered(copy_of, region, one_base)
+    return change
+
+
+def test_the_check_fails_when_one_human_base_of_a_filtered_alignment_is_not_the_genome(copy_of):
+    change_filtered(copy_of, "introns", one_base("Human"))
     # the copy holds the table of an earlier run: it must not survive a run that stops
-    assert regions.human_triplets_sitesin_trinucmodel_csv(copy_of, CHRM).exists()
-    with pytest.raises(bk.BlocksError, match=rf"no table written: {region}: the blocks of .* Chimpanzee differs at column 40 of the file"):
-        stage.run(CHRM, copy_of, regions=(region,))
-    assert not regions.human_triplets_sitesin_trinucmodel_csv(copy_of, CHRM).exists()
+    with pytest.raises(bk.BlocksError, match=r"no table written: introns: homo_sapiens-22-.*\.fa: the Human bases in columns \d+-\d+ .* are not the genome"):
+        stage.run(CHRM, copy_of, FLANK, regions=("introns",))
+    assert not count_table(copy_of).exists()
 
 
-def test_the_check_fails_when_a_fragment_is_missing_from_the_filtered_file(copy_of):
-    # the filtered file without its last 30 columns: the blocks hold more than the file
+def test_the_check_fails_when_one_base_of_the_filtered_cds_alignment_differs(copy_of):
+    change_filtered(copy_of, "cds", one_base("Chimpanzee"))
+    with pytest.raises(bk.BlocksError, match=r"no table written: cds: the blocks of .* Chimpanzee differs at column 40 of the file"):
+        stage.run(CHRM, copy_of, FLANK, regions=("cds",))
+    assert not count_table(copy_of).exists()
+
+
+def test_the_check_fails_when_the_alignment_is_not_as_long_as_its_alnstat_file_or_its_stretches_say(copy_of):
+    # the filtered file without its last 30 columns: its alnstat file still says the length of before
     change_filtered(copy_of, "utr5", lambda name, seq: seq[:-30])
-    with pytest.raises(bk.BlocksError, match="no table written: utr5: .*the file ends after"):
-        stage.run(CHRM, copy_of, regions=("utr5",))
-    assert not regions.human_triplets_sitesin_trinucmodel_csv(copy_of, CHRM).exists()
+    with pytest.raises(bk.BlocksError, match=r"no table written: utr5: .* holds \d+ columns, its alnstat file says \d+"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr5",))
+    assert not count_table(copy_of).exists()
+    # the alnstat file written again with it: the stretches table is of a longer alignment
+    change_filtered(copy_of, "utr5", lambda name, seq: seq, alnstat=True)
+    with pytest.raises(bk.BlocksError, match=r"the stretches hold \d+ columns, the filtered alignment holds \d+"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr5",))
+    # and of a shorter one
+    change_filtered(copy_of, "utr3", lambda name, seq: seq + "ACGTAC", alnstat=True)
+    with pytest.raises(bk.BlocksError, match=r"the stretches hold \d+ columns, the filtered alignment holds \d+"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr3",))
+    # three sequences that are not of one length
+    change_filtered(copy_of, "introns", lambda name, seq: seq[:-3] if name == "Orangutan" else seq)
+    with pytest.raises(bk.BlocksError, match="the three sequences have different lengths"):
+        stage.run(CHRM, copy_of, FLANK, regions=("introns",))
+    assert not count_table(copy_of).exists()
 
 
-def test_the_check_fails_when_the_filtered_file_holds_more_than_the_blocks(copy_of):
-    change_filtered(copy_of, "utr5", lambda name, seq: seq + "ACGTAC")
-    with pytest.raises(bk.BlocksError, match=r"utr5: the blocks hold \d+ columns, .* holds \d+"):
-        stage.run(CHRM, copy_of, regions=("utr5",))
-    # and when the alnstat file disagrees with the fasta
-    with pytest.raises(bk.BlocksError):
-        path = regions.alnstat_path(copy_of, "utr3", CHRM, "trinuc")
-        regions.write_alnstat(path, regions.read_alnstat(path) + 3)
-        stage.run(CHRM, copy_of, regions=("utr3",))
+def test_the_check_fails_when_the_stretches_are_placed_one_base_off(copy_of):
+    def shifted(rows):
+        return [[fragment, strand, int(start) + 1, int(stop) + 1, a, b] for fragment, strand, start, stop, a, b in rows]
+
+    change_stretches(copy_of, "distalIG", shifted)
+    with pytest.raises(bk.BlocksError, match=r"no table written: distalIG: .* are not the genome at \d+-\d+ \(strand -?1\)"):
+        stage.run(CHRM, copy_of, FLANK, regions=("distalIG",))
+    assert not count_table(copy_of).exists()
 
 
-def test_a_missing_filtered_file_is_named(reference, tmp_path, monkeypatch):
+def test_the_check_fails_when_a_stretch_is_given_the_other_strand(copy_of):
+    def flipped(rows):
+        return [[fragment, -int(strand), *rest] for fragment, strand, *rest in rows]
+
+    change_stretches(copy_of, "intergenic_RNA", flipped)
+    with pytest.raises(bk.BlocksError, match="no table written: intergenic_RNA: .* are not the genome"):
+        stage.run(CHRM, copy_of, FLANK, regions=("intergenic_RNA",))
+
+
+def test_a_stretch_without_coordinates_stops_the_chromosome(copy_of):
+    # what stage 3 writes for a fragment whose Human record it could not place
+    def unplaced(rows):
+        first = rows[0][0]
+        return [[fragment, "", "", "", a, b] if fragment == first else [fragment, strand, start, stop, a, b]
+                for fragment, strand, start, stop, a, b in rows]
+
+    change_stretches(copy_of, "utr3", unplaced)
+    with pytest.raises(bk.BlocksError, match="chromosome 22: no table written: .*line 2: the stretch of .* has no coordinates"):
+        stage.run(CHRM, copy_of, FLANK, regions=TESTED)
+    assert not count_table(copy_of).exists()
+
+
+def test_a_stretches_table_of_another_alignment_is_refused(copy_of):
+    # the table of utr3 beside the alignment of utr5: other columns, other bases
+    utr3 = regions.stretches_csv(copy_of, "utr3", CHRM, "trinuc", FLANK)
+    regions.stretches_csv(copy_of, "utr5", CHRM, "trinuc", FLANK).write_text(utr3.read_text())
+    with pytest.raises(bk.BlocksError, match="no table written"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr5",))
+    # and a table that leaves out its last row
+    change_stretches(copy_of, "introns", lambda rows: rows[:-1])
+    with pytest.raises(bk.BlocksError, match="the stretches hold"):
+        stage.run(CHRM, copy_of, FLANK, regions=("introns",))
+
+
+def test_missing_files_are_named(reference, copy_of):
     root, _ = reference
-    with pytest.raises(FileNotFoundError, match="trinucleotide_filtered.fa is missing"):
-        stage.run(CHRM, root, regions=("proximal5IG",))
+    with pytest.raises(FileNotFoundError, match="trinucleotide_filtered_gapflank_6bpomitted.fa is missing"):
+        stage.run(CHRM, root, FLANK, regions=("proximal5IG",))
+    regions.stretches_csv(copy_of, "utr5", CHRM, "trinuc", FLANK).unlink()
+    with pytest.raises(FileNotFoundError, match=r"trinucleotide_filtered_stretches_gapflank_6bpomitted.csv is missing: stage 3 writes it .*ud filter-noncds --chrm 22 --submodel trinuc --gap-flank 6"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr5",))
+    regions.alnstat_path(copy_of, "utr3", CHRM, "trinuc", FLANK).unlink()
+    with pytest.raises(FileNotFoundError, match="trinucleotide_filtered_alnstat_gapflank_6bpomitted.txt is missing"):
+        stage.run(CHRM, copy_of, FLANK, regions=("utr3",))
+    assert not count_table(copy_of).exists()
+
+
+def test_the_count_table_says_which_alignments_it_was_counted_on(copy_of):
+    """``ud mutability`` refuses a count table when an alignment has been written again since (``aln_length``)."""
+    import pandas as pd
+
+    from estimating_ud.stages import mutability
+
+    spec = mutability.sites_of("sitesin_trinucmodel", FLANK)
+    assert spec.counts_csv(copy_of, CHRM) == count_table(copy_of)
+    counts = pd.read_csv(count_table(copy_of), dtype={"Chromosome": str}).set_index("Region")
+    mutability.check_counted_alignments(copy_of, CHRM, counts, spec, count_table(copy_of))
+    # cds counted fewer positions than its alignment holds (the decision 19 gene); every other region all of them
+    assert counts.loc["cds", "length"] < counts.loc["cds", "aln_length"]
+    assert (counts.drop(index="cds")["length"] == counts.drop(index="cds")["aln_length"]).all()
+
+    for region in ("introns", "cds"):
+        path = regions.alnstat_path(copy_of, region, CHRM, "trinuc", FLANK)
+        length = regions.read_alnstat(path)
+        regions.write_alnstat(path, length + 3)  # stage 3, or stage 1, wrote the alignment again
+        with pytest.raises(ValueError, match=rf"{region}: counted on an alignment of {length} columns, but .* says {length + 3}.*run ud triplets-sitesin-trinucmodel --gap-flank 6 --chrm 22 again"):
+            mutability.check_counted_alignments(copy_of, CHRM, counts, spec, count_table(copy_of))
+        regions.write_alnstat(path, length)
+    # a non-cds row that did not count every column of its alignment
+    short = counts.copy()
+    short.loc["utr5", "length"] -= 3
+    with pytest.raises(ValueError, match="utr5: .* positions counted of an alignment of"):
+        mutability.check_counted_alignments(copy_of, CHRM, short, spec, count_table(copy_of))
+    with pytest.raises(ValueError, match="has no aln_length column"):
+        mutability.check_counted_alignments(copy_of, CHRM, counts.drop(columns="aln_length"), spec, count_table(copy_of))
+    regions.alnstat_path(copy_of, "distalIG", CHRM, "trinuc", FLANK).unlink()
+    with pytest.raises(FileNotFoundError, match="trinucleotide_filtered_alnstat_gapflank_6bpomitted.txt is missing"):
+        mutability.check_counted_alignments(copy_of, CHRM, counts, spec, count_table(copy_of))
 
 
 def test_cli_writes_the_table_and_the_report(reference):
     from estimating_ud.cli import main
 
     root, _ = reference
-    # the made-up root holds five of the eight regions: the command, which always takes all eight, stops
+    # the made-up root holds six of the nine regions: the command, which always takes all nine, stops
     result = CliRunner().invoke(main, ["triplets-sitesin-trinucmodel", "--chrm", CHRM, "--data-root", str(root)])
     assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
 
@@ -534,5 +729,5 @@ def test_cli_writes_the_table_and_the_report(reference):
         stage.run = all_regions
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
-    assert lines[-1] == str(root / "human_triplets_sitesin_trinucmodel" / f"chrm{CHRM}.csv")
+    assert lines[-1] == str(root / COUNT_FOLDER / f"chrm{CHRM}.csv")
     assert any(line.startswith("cds: D left out") for line in lines)

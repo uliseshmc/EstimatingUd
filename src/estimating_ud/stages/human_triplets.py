@@ -12,7 +12,7 @@ The table has one row per region, in the order of ``triplet_coords.REGIONS``:
 ``length`` is the number of A, C, G and T in the blocks of the region and ``n_triplets`` the number
 of windows counted, two fewer per block than its length. cds, utr5 and utr3 are read in the
 direction of their gene; every other region, and the positions genes of both strands share, on the
-plus strand. ``other`` holds every base in none of the nine regions.
+plus strand. ``other`` holds every base in none of the ten regions.
 """
 
 from __future__ import annotations

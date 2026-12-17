@@ -7,7 +7,7 @@ from estimating_ud.cli import main
 from estimating_ud.regions import NONCDS_REGIONS, REGIONS
 
 COMMANDS = [
-    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["rna-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["methylation-cpg-sites"], ["methylation-liftover"], ["methylation-cpg-regions"], ["methylation-pooled-reads"], ["methylation-grch38-windows"], ["methylation-level-windows"], ["fit"], ["constraint"],
+    ["align-cds"], ["genic-coords"], ["intergenic-coords"], ["rna-coords"], ["filter-noncds"], ["human-seq"], ["human-triplets"], ["regions-bed"], ["triplets-sitesin-trinucmodel"], ["methylation-windows"], ["methylation-cpg-sites"], ["methylation-liftover"], ["methylation-cpg-regions"], ["methylation-pooled-reads"], ["methylation-grch38-windows"], ["methylation-level-windows"], ["fit"], ["constraint"],
     ["mutability"], ["uobs"], ["compare-sites"],
     ["quality"], ["quality", "masked-databank"], ["quality", "masked-concat"],
     ["quality", "filter-spscore"], ["quality", "fit-spscore"], ["quality", "ens-spscore"],
@@ -138,8 +138,30 @@ def test_gap_flank_option_reaches_the_stage(command, module, extra, tmp_path, mo
     assert result.exit_code == 2 and "Invalid value" in result.output
 
 
-@pytest.mark.parametrize("command", ["triplets-sitesin-trinucmodel", "mutability", "uobs", "compare-sites"])
-def test_the_ut_commands_have_no_gap_flank_option_yet(command):
-    # U_T and U_obs under the gap-flank filter are not written yet (docs/todo.md)
-    result = CliRunner().invoke(main, [command, "--gap-flank", "6"])
-    assert result.exit_code == 2 and "No such option" in result.output
+def test_gap_flank_option_of_the_counts_on_the_filtered_alignments(tmp_path, monkeypatch):
+    stage = importlib.import_module("estimating_ud.stages.triplets_sitesin_trinucmodel")
+    calls = []
+    monkeypatch.setattr(stage, "run", lambda chrm, data_root, flank, **kwargs: calls.append(flank) or "table")
+    runner = CliRunner()
+    base = ["triplets-sitesin-trinucmodel", "--chrm", "22", "--data-root", str(tmp_path)]
+    assert runner.invoke(main, base).exit_code == 0 and calls[-1] == 6  # the default, that of stage 3
+    assert runner.invoke(main, [*base, "--gap-flank", "10"]).exit_code == 0 and calls[-1] == 10
+    result = runner.invoke(main, [*base, "--gap-flank", "-1"])
+    assert result.exit_code == 2 and "Invalid value" in result.output
+
+
+def test_gap_flank_option_of_mutability_is_for_the_sites_in_the_trinucleotide_model(tmp_path, monkeypatch):
+    # the whole-genome U_T does not depend on the filter and takes no flank; the U_T on the sites in
+    # the trinucleotide model is that of one flank, the default of stage 3 unless another is given
+    stage = importlib.import_module("estimating_ud.stages.mutability")
+    calls = []
+    monkeypatch.setattr(stage, "run", lambda data_root, tables_dir, sites, flank: calls.append((sites, flank)) or [])
+    runner = CliRunner()
+    base = ["mutability", "--data-root", str(tmp_path), "--results-dir", str(tmp_path)]
+    assert runner.invoke(main, base).exit_code == 0 and calls[-1] == ("wholegenome", None)
+    model = [*base, "--sites", "sitesin_trinucmodel"]
+    assert runner.invoke(main, model).exit_code == 0 and calls[-1] == ("sitesin_trinucmodel", 6)
+    assert runner.invoke(main, [*model, "--gap-flank", "10"]).exit_code == 0 and calls[-1] == ("sitesin_trinucmodel", 10)
+    result = runner.invoke(main, [*base, "--gap-flank", "6"])
+    assert result.exit_code == 2 and "--gap-flank is for --sites sitesin_trinucmodel" in result.output
+    assert len(calls) == 3

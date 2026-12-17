@@ -1,30 +1,41 @@
 """Blocks of the filtered alignments: U_T on the sites in the trinucleotide model (docs/human_seqtodo_plan.md, chunk 6).
 
-The trinucleotide model is fitted on ``<region>/chrm<chr>/trinucleotide_filtered.fa``. That file is
-what stage 1 (cds) and stage 3 (every other region) keep of the raw fragments in
-``<region>/alldata_chrm<chr>/``, concatenated, so it no longer says where one stretch of sequence
-ends and the next begins. Here the kept columns are found again in each fragment, as blocks:
+The trinucleotide model is fitted on the filtered alignment of each region: for cds
+``cds/chrm<chr>/trinucleotide_filtered.fa`` (stage 1), for every other region
+``<region>/chrm<chr>/trinucleotide_filtered_gapflank_<x>bpomitted.fa`` (stage 3). Both are what the
+stage keeps of the raw fragments, concatenated, so the file no longer says where one run of
+sequence ends and the next begins. Here the kept columns are found again as blocks: runs of
+consecutive kept columns, which hold no gap in any species, so the Human bases of a block are
+consecutive bases of the genome.
 
-1. A fragment is used only if it holds exactly one Human, one Chimpanzee and one Orangutan record
-   (:func:`one_to_one`). Records of other species are ignored. This is what the renamers of
-   :mod:`estimating_ud.apps` keep.
-2. The columns of the alignment are read in triplets from the first column; a trailing partial
+**Every region but cds.** Stage 3 says itself which columns it kept, in the stretches table beside
+the alignment (``trinucleotide_filtered_stretches_gapflank_<x>bpomitted.csv``,
+:mod:`estimating_ud.flank_filter`): one row per run of consecutive kept columns, with its columns in
+the filtered file and its Human bases on the genome. A stretch is a block. The raw fragments are
+not opened. :func:`read_stretches` refuses a table whose rows do not follow one another from the
+first column of the file to its last, and :func:`check_on_genome` a stretch whose Human bases in
+the file are not the genome at its coordinates.
+
+**cds.** There is no stretches table: every gene is aligned again as stage 1 aligns it.
+
+1. A gene is used only if its file holds exactly one Human, one Chimpanzee and one Orangutan record
+   (:func:`one_to_one`). Records of other species are ignored.
+2. The columns of the codon alignment are read in triplets from the first column; a trailing partial
    triplet is never read. A triplet is good when all nine of its characters (three columns by three
-   species) are A, C, G or T. **A block is a run of consecutive good triplets**
-   (:func:`good_triplet_blocks`). It holds no gap in any species, so its Human bases are consecutive
-   bases of the genome.
-
-The columns of the blocks of a fragment are exactly the columns ``omit_degenerates(motif_length=3)``
-keeps of it; :class:`FilteredAlignment` checks that against the filtered file, column by column.
+   species) are A, C, G or T. A block is a run of consecutive good triplets
+   (:func:`good_triplet_blocks`): exactly the columns ``omit_degenerates(motif_length=3)`` keeps.
+   :class:`FilteredAlignment` checks that against the filtered file, column by column.
 
 A block is then cut into pieces that are read in one direction and lie in one exon:
 
 - a utr5 or utr3 block is cut where the strand of the genes that own the positions changes
-  (:func:`strand_pieces`; 1, -1, or 0 where genes of both strands give the position to the same
+  (:class:`StrandMap`; 1, -1, or 0 where genes of both strands give the position to the same
   region), and each piece is read in the direction of its gene, a strand-0 piece on the plus strand;
 - a cds block is cut at the exon junctions of its gene (:func:`cut_at_junctions`); cds is stored in
   the direction of the gene already;
-- a block of any other region is one piece, read on the plus strand.
+- a block of any other region is one piece, read on the plus strand. A stretch of a record written
+  on the minus strand is the reverse complement of the genome in the filtered file and is turned
+  back before it is counted (:func:`stretch_pieces`).
 
 The trinucleotides of a piece are counted by :func:`estimating_ud.triplet_counts.count_block`, with
 a window that stays inside the piece: a piece of L bases gives L - 2 trinucleotides and its length L.
@@ -32,6 +43,7 @@ a window that stays inside the piece: a piece of L bases gives L - 2 trinucleoti
 
 from __future__ import annotations
 
+import csv
 import re
 from bisect import bisect_right
 from pathlib import Path
@@ -44,7 +56,7 @@ from estimating_ud.genic_coords import Gene, Interval, merge
 from estimating_ud.triplet_coords import Block
 
 # the regions this method counts, in the order of the rows of its tables: the regions with a constraint
-REGIONS = ("cds", "utr5", "utr3", "introns", "intronsAR", "proximal5IG", "proximal3IG", "distalIG")
+REGIONS = ("cds", "utr5", "utr3", "introns", "intronsAR", "proximal5IG", "proximal3IG", "distalIG", "intergenic_RNA")
 # read in the direction of their gene, the strand decided position by position (decision 4)
 UTR_REGIONS = ("utr5", "utr3")
 
@@ -200,32 +212,121 @@ def oriented(codes: numpy.ndarray, record_strand: int, read_strand: int) -> nump
     return codes if record_strand == (read_strand or 1) else reverse_complement(codes)
 
 
-def noncds_pieces(
-    human: bytes, record: Record, blocks: Sequence[Interval], strands: StrandMap | None = None
-) -> list[tuple[Interval, numpy.ndarray]]:
-    """(plus-strand interval, bases in the direction they are read in) of every piece of a fragment.
+# ---------------------------------------------------------------- the stretches stage 3 kept of a non-cds region
 
-    ``human`` is the aligned Human record and ``blocks`` its blocks in columns. Without ``strands``
-    each block is one piece, read on the plus strand. With ``strands`` (utr5, utr3) a block is cut
-    where the strand of its genes changes and each piece is read in the direction of its gene.
+# the columns of the stretches table of stage 3 (``stages.filter_noncds`` writes it)
+STRETCH_COLUMNS = ("fragment", "strand", "genome_start", "genome_stop", "aln_start", "aln_stop")
+
+
+class Stretch(NamedTuple):
+    """One run of consecutive kept columns of a fragment: a row of the stretches table.
+
+    ``[aln_start, aln_stop)`` are its columns in the filtered alignment and ``[genome_start,
+    genome_stop)`` its Human bases on the plus strand. ``strand`` is the strand its Human record is
+    written on: with -1 the bases in the filtered file are the reverse complement of the genome.
     """
-    index = ungapped_index(human)
-    if int(index[-1]) != record.stop - record.start:
-        msg = f"a Human record of {int(index[-1])} bases is named {record.start}-{record.stop}"
-        raise BlocksError(msg)
-    codes = triplet_counts.encode(human)
-    pieces = []
-    for first_column, last_column in blocks:
-        start, stop = genome_interval(record, int(index[first_column]), int(index[last_column]))
-        if stop - start != last_column - first_column:
-            msg = f"the block in columns {first_column}-{last_column} holds a gap in the Human record"
+
+    fragment: str
+    strand: int
+    genome_start: int
+    genome_stop: int
+    aln_start: int
+    aln_stop: int
+
+
+def read_stretches(path: Path, length: int) -> list[Stretch]:
+    """The rows of a stretches table, in the order of the filtered alignment of ``length`` columns.
+
+    Raises :class:`BlocksError` unless the stretches follow one another from column 0 to column
+    ``length``, each is a whole number of trinucleotides and as long on the genome as in the
+    alignment, and each has coordinates: stage 3 leaves them empty when the Human record of a
+    fragment cannot be placed on the genome, and such a stretch cannot be counted.
+    """
+    path = Path(path)
+    stretches: list[Stretch] = []
+    at = 0
+    with path.open(newline="") as handle:
+        reader = csv.reader(handle)
+        header = tuple(next(reader, ()))
+        if header != STRETCH_COLUMNS:
+            msg = f"{path}: expected the columns {', '.join(STRETCH_COLUMNS)}; found {', '.join(header)}"
             raise BlocksError(msg)
-        block_codes = codes[first_column:last_column]
-        for piece in strands.pieces(start, stop) if strands else [Block(start, stop, 1)]:
-            # the block as written runs from ``start`` up on a plus record and from ``stop`` down on a minus one
-            offset = piece.start - start if record.strand == 1 else stop - piece.stop
-            written = block_codes[offset : offset + piece.length]
-            pieces.append(((piece.start, piece.stop), oriented(written, record.strand, piece.strand)))
+        for number, row in enumerate(reader, start=2):
+            where = f"{path}, line {number}"
+            if len(row) != len(STRETCH_COLUMNS):
+                msg = f"{where}: {len(row)} fields, expected {len(STRETCH_COLUMNS)}"
+                raise BlocksError(msg)
+            fragment, *numbers = row
+            if "" in numbers[:3]:
+                msg = f"{where}: the stretch of {fragment} has no coordinates: its Human record could not be placed on the genome"
+                raise BlocksError(msg)
+            try:
+                stretch = Stretch(fragment, *(int(field) for field in numbers))
+            except ValueError:
+                msg = f"{where}: {row!r} does not hold a strand and five positions"
+                raise BlocksError(msg) from None
+            if stretch.strand not in (1, -1):
+                msg = f"{where}: the strand of a Human record is 1 or -1, not {stretch.strand}"
+                raise BlocksError(msg)
+            if stretch.aln_start != at:
+                msg = f"{where}: the stretch begins at column {stretch.aln_start} of the alignment; the one before it ends at {at}"
+                raise BlocksError(msg)
+            columns = stretch.aln_stop - stretch.aln_start
+            if columns <= 0 or columns % 3:
+                msg = f"{where}: a stretch of {columns} columns is not a whole number of trinucleotides"
+                raise BlocksError(msg)
+            if stretch.genome_start < 0 or stretch.genome_stop - stretch.genome_start != columns:
+                msg = f"{where}: {columns} columns are placed on the genome at {stretch.genome_start}-{stretch.genome_stop}"
+                raise BlocksError(msg)
+            stretches.append(stretch)
+            at = stretch.aln_stop
+    if at != length:
+        msg = f"{path}: the stretches hold {at} columns, the filtered alignment holds {length}"
+        raise BlocksError(msg)
+    return stretches
+
+
+def check_on_genome(written: numpy.ndarray, stretch: Stretch, genome: numpy.ndarray) -> None:
+    """Raise unless ``written`` is the genome at the coordinates of ``stretch``.
+
+    ``written`` are the Human bases of the stretch as the filtered file holds them and ``genome`` the
+    chromosome on the plus strand, both as :func:`estimating_ud.triplet_counts.encode` codes.
+    """
+    if stretch.genome_stop > len(genome):
+        msg = f"the stretch at {stretch.genome_start}-{stretch.genome_stop} is outside a chromosome of {len(genome)} bases"
+        raise BlocksError(msg)
+    expected = genome[stretch.genome_start : stretch.genome_stop]
+    if stretch.strand == -1:
+        expected = reverse_complement(expected)
+    if not numpy.array_equal(written, expected):
+        differ = numpy.flatnonzero(written != expected) if len(written) == len(expected) else [min(len(written), len(expected))]
+        msg = (
+            f"the Human bases in columns {stretch.aln_start}-{stretch.aln_stop} of the filtered alignment are not the genome at "
+            f"{stretch.genome_start}-{stretch.genome_stop} (strand {stretch.strand}): they differ at base {int(differ[0])} of the stretch"
+        )
+        raise BlocksError(msg)
+
+
+def stretch_pieces(
+    written: numpy.ndarray, stretch: Stretch, strands: StrandMap | None = None
+) -> list[tuple[Interval, numpy.ndarray]]:
+    """(plus-strand interval, bases in the direction they are read in) of every piece of one stretch.
+
+    ``written`` are the Human bases of the stretch as the filtered file holds them (codes), that is,
+    on the strand of the record. Without ``strands`` the stretch is one piece, read on the plus
+    strand. With ``strands`` (utr5, utr3) it is cut where the strand of its genes changes and each
+    piece is read in the direction of its gene.
+    """
+    start, stop = stretch.genome_start, stretch.genome_stop
+    if stop - start != len(written):
+        msg = f"a stretch of {len(written)} bases is placed at {start}-{stop}"
+        raise BlocksError(msg)
+    pieces = []
+    for piece in strands.pieces(start, stop) if strands else [Block(start, stop, 1)]:
+        # the stretch as written runs from ``start`` up on a plus record and from ``stop`` down on a minus one
+        offset = piece.start - start if stretch.strand == 1 else stop - piece.stop
+        part = written[offset : offset + piece.length]
+        pieces.append(((piece.start, piece.stop), oriented(part, stretch.strand, piece.strand)))
     return pieces
 
 
@@ -310,6 +411,8 @@ class RegionBlocks:
     def __init__(self, chrom_length: int | None = None):
         self.table = numpy.zeros(len(triplet_counts.TRINUCLEOTIDES), dtype=numpy.int64)
         self.n_fragments = self.n_blocks = self.length = 0
+        # columns of the filtered alignment the pieces were found in; the stage sets it
+        self.aln_length: int | None = None
         # how many pieces hold each position of the chromosome (decision 13: counted every time)
         self.held = None if chrom_length is None else numpy.zeros(chrom_length, dtype=numpy.uint8)
 
@@ -348,11 +451,13 @@ class RegionBlocks:
 
 
 class FilteredAlignment:
-    """``trinucleotide_filtered.fa`` of one region, read from the start as the blocks are found.
+    """The filtered alignment of one region: three sequences of one length.
 
-    Stages 1 and 3 concatenate what they keep of each fragment in the order of the data store. Each
-    call of :meth:`take` compares the kept columns of the next fragment, in the three species, with
-    the next stretch of the file; :meth:`finish` checks that nothing of the file is left.
+    For cds it is read from the start as the blocks are found: stage 1 concatenates what it keeps of
+    each gene in the order of the data store. Each call of :meth:`take` compares the kept columns of
+    the next gene, in the three species, with the next stretch of the file; :meth:`finish` checks
+    that nothing of the file is left. For the other regions only the sequences and their length are
+    used: the stretches table says where the kept columns lie.
     """
 
     def __init__(self, path: Path, region: str = ""):

@@ -11,7 +11,7 @@
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
 # Trinucleotide counts of every region on the Human genome: $DATA/human_triplets/chrm<chr>.csv.
-# Reads only $DATA/install and the three *_1column.txt repeat lists; needs no raw fragments.
+# Reads only $DATA/install and the four *_1column.txt list files; needs no raw fragments.
 # Chromosomes 1-22 and X (Y is not used downstream). Chromosome 1 takes about a minute and 5 GB.
 
 source "$SLURM_SUBMIT_DIR/scripts/slurm/_env.sh"

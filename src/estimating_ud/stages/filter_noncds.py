@@ -23,8 +23,10 @@ stop not included). ``genome_start`` and ``genome_stop`` are its Human bases on 
 numbered as in the name of the Human record (``homo_sapiens:<chr>:<start>-<stop>:<strand>``), and
 ``strand`` is the strand that record is written on: a stretch of strand -1 is the reverse complement
 of the genome. The three are empty when the Human record cannot be placed (a name of another form,
-or a length that is not the one of its name); the fragment is filtered all the same. Nothing reads
-the table yet: it is there for U_T on the sites in the trinucleotide model (docs/todo.md).
+or a length that is not the one of its name); the fragment is filtered all the same.
+``ud triplets-sitesin-trinucmodel`` reads the table of the trinucleotide alignment: it counts the
+Human trinucleotides of the stretches (U_T on the sites in the trinucleotide model) and refuses a
+table that holds a stretch without coordinates.
 
 A fragment the renaming step gives nothing for is skipped: nothing of it is in the alignment or in
 the table. That is a fragment that does not hold exactly one record of each of the three species.
@@ -44,7 +46,15 @@ import numpy
 from cogent3 import get_app
 
 from estimating_ud import apps
-from estimating_ud.blocks_sitesin_trinucmodel import HUMAN, NONCDS_SEPARATOR, SPECIES, BlocksError, genome_interval, parse_record_name
+from estimating_ud.blocks_sitesin_trinucmodel import (
+    HUMAN,
+    NONCDS_SEPARATOR,
+    SPECIES,
+    STRETCH_COLUMNS,  # written here, read by ud triplets-sitesin-trinucmodel
+    BlocksError,
+    genome_interval,
+    parse_record_name,
+)
 from estimating_ud.flank_filter import filter_block
 from estimating_ud.regions import (
     GAP_FLANK,
@@ -61,7 +71,6 @@ from estimating_ud.regions import (
 )
 from estimating_ud.stages._common import open_fasta_store
 
-STRETCH_COLUMNS = ("fragment", "strand", "genome_start", "genome_stop", "aln_start", "aln_stop")
 HUMAN_NAME = "Human"
 # why a fragment is skipped, and how the report says it. A fragment where one species has no record
 # and another has several counts as "no record": it holds no alignment of the three, whatever is

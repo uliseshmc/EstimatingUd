@@ -34,10 +34,11 @@ filtering or model-fitting logic.
     each, joins them, and returns the kept columns as stretches too.
   - `oman_model.py`: the Oman et al. 2022 trinucleotide mutability model (64 rates), read by
     `stages/mutability.py`.
-  - `blocks_sitesin_trinucmodel.py`: finds, in the raw fragments, the blocks that make up the
-    filtered trinucleotide alignments, places them on the genome and checks them against
-    `trinucleotide_filtered.fa`; `stages/triplets_sitesin_trinucmodel.py` counts their Human
-    trinucleotides (`docs/human_seqtodo_plan.md`, chunk 6).
+  - `blocks_sitesin_trinucmodel.py`: the blocks that make up the filtered trinucleotide alignments,
+    placed on the genome. For every region but cds it reads them from the stretches table of stage 3
+    and checks their Human bases against the genome; for cds it finds them in the gene alignments made
+    again and checks them against `trinucleotide_filtered.fa`. `stages/triplets_sitesin_trinucmodel.py`
+    counts their Human trinucleotides (`docs/human_seqtodo_plan.md`, chunk 6).
   - `config.py`: `data_root()` from `DATA_HUMCHIMPORANGOR114`, falling back to `<repo>/.env`
     (gitignored; `.env.example` is the template) so notebooks work however the kernel was started;
     `results_dir()` resolved from the repo (override with `ESTIMATING_UD_RESULTS`), never from the CWD.
@@ -46,6 +47,10 @@ filtering or model-fitting logic.
 - `scripts/slurm/` (stage wrappers) and `scripts/download/` (eti wrappers) are `--array=1-24` jobs;
   `scripts/submit.sh` creates `logs/` and calls sbatch. Both `_env.sh` files activate `Udenv`,
   `cd "$SLURM_SUBMIT_DIR"`, and refuse to run without `SLURM_ARRAY_TASK_ID` and the data-root env var.
+- `scripts/methylation/methbase2_hmr.py` is a standalone script, not a `ud` command: it downloaded
+  the MethBase2 sperm HMRs through the UCSC REST API (`docs/methylation_sources.md`). Its wrapper is
+  `scripts/slurm/methbase2_hmr.sh` (one job, `STEP=trial|full|verify|union` in front of `scripts/submit.sh`).
+  `scripts/methylation/regions_hmr_intersect.sh` is run directly, not submitted: bedtools alone.
 - `notebooks/` (02, 04, 05) only read tables from `results/tables/` and draw figures: no table is
   computed or written there. A calculation a figure needs goes in `src/estimating_ud/stages/` with
   a test. `exploratory/` is the alignment-quality side work and is not held to this.
@@ -92,16 +97,17 @@ ud intergenic-coords                                # before the intergenic down
 ud rna-coords                                       # after intergenic-coords, before the intergenic_RNA download: $DATA/rna_coordinates/
 ud filter-noncds  --chrm $chr --submodel singlent   # stage 3: every non-cds region, utr5 utr3 introns included (no stage 2); nothing kept within --gap-flank (6) columns of a gap
 ud human-seq      --chrm $chr                       # every region of regions.REGIONS (10 with intergenic_RNA; give --region to leave it out) -> human_seq.fa
-ud human-triplets --chrm $chr                       # trinucleotide counts of 10 regions on the Human genome
+ud human-triplets --chrm $chr                       # trinucleotide counts of the eleven regions of triplet_coords on the Human genome
+ud regions-bed                                      # where the eleven regions of triplet_coords lie on the genome, one BED3 file per region (after human-triplets; 5 min and 3.5 GB in the session, no wrapper)
 ud fit            --chrm $chr --submodel singlent   # stage 4: fit + pickle, all 10 regions (non-cds: the alignments of --gap-flank, 6)
 ud constraint                                       # stage 5: both submodels, chr 1-22 + X, the fits of --gap-flank (6)
 ud constraint --neutral quality                     # stage 5 against the quality-aligned intergenicAR (trinuc only; after fit-spscore); no longer used since 2026-12-15
 ud mutability                                       # mutation rates, U_T and lengths per region, chr 1-22 (after human-triplets)
-ud uobs                                             # U_obs = constraint x U_T, chr 1-22 (still reads the quality-neutral table: to change, see Things that bite)
-ud triplets-sitesin-trinucmodel --chrm $chr         # trinucleotide counts of the 8 regions on the filtered trinuc alignment (after stages 1 and 3, trinuc)
-ud mutability --sites sitesin_trinucmodel           # the same five tables for U_T on the sites in the trinucleotide model
-ud uobs --sites sitesin_trinucmodel                 # its U_obs
-ud compare-sites                                    # the two U_T methods side by side (after both ud uobs)
+ud uobs                                             # U_obs = constraint x U_T, chr 1-22, whole genome, nine regions; reads trinuc_constraint_gapflank_6bpomitted.csv (--gap-flank, 6; after ud constraint and ud mutability)
+ud triplets-sitesin-trinucmodel --chrm $chr         # trinucleotide counts of the nine regions on the filtered trinuc alignments of --gap-flank (6) (after stages 1 and 3, trinuc)
+ud mutability --sites sitesin_trinucmodel           # the same five tables for U_T on the sites in the trinucleotide model, of --gap-flank (6)
+ud uobs --sites sitesin_trinucmodel                 # its U_obs: the constraint and the U_T of the same --gap-flank (6)
+ud compare-sites                                    # the two U_T methods side by side (after both ud uobs --gap-flank)
 ud methylation-windows --chrm 22 [--window 10000]  # sperm CpG methylation per window (--window repeatable), from $DATA/methylation_coordinates/GSE222340_RAW.tar (docs/methylation_data.md)
 ud methylation-windows --chrm 22 --window 1 --cpg-windows-only  # the individual CpG sites: only the windows that list a CpG, no per-sample table
 ud methylation-cpg-sites                            # every CpG site of chr 1-22, X, Y in one table per group of samples: ab, a, b (after the line above for every chromosome)
@@ -133,14 +139,22 @@ filtered by stage 1 as before and its files have no label. intergenicAR goes thr
 filter, and its stage 4 fit is the neutral reference of every constraint.
 
 There are two U_T, chosen with `--sites` on `ud mutability` and `ud uobs`. `wholegenome` (the
-default, label `_UTwholegenome`) counts every annotated position of ten regions on the Human genome.
-`sitesin_trinucmodel` (label `_sitesin_trinucmodel`) counts only the positions in the filtered
-trinucleotide alignments of the eight regions that have a constraint, and rescales so that those
-positions average 1.34e-8. Neither writes a file of the other. The two are reported together as
-bounds (user's decision, 2026-12-08): `wholegenome` is the upper bound of U_T, since it gives every
-annotated position the constraint measured on the filtered ones, and `sitesin_trinucmodel` the lower
-bound, since it counts only the positions the constraint was measured on. Do not describe either as
-the estimate on its own. Run of 2026-12-08: U_obs 6.32 (upper) and 4.98 (lower).
+default, label `_UTwholegenome`) counts every annotated position of the Human genome in eleven
+regions, and nine of them get a U_T (the eight of before and `intergenic_RNA`, since 2026-12-17).
+`sitesin_trinucmodel` (label `_sitesin_trinucmodel_gapflank_<x>bpomitted`) counts only the positions
+in the filtered trinucleotide alignments of the same nine regions, those of the gap flank for every
+region but cds (since 2026-12-17; before, the eight regions on the alignments of the filter without
+a flank), and rescales so that those positions average 1.34e-8 (the constant is taken over the nine
+regions, user's decision of 2026-12-17; intergenicAR is not counted). Neither writes a file of the
+other. The two are reported together as bounds (user's decision, 2026-12-08): `wholegenome` is the
+upper bound of U_T, since it gives every annotated position the constraint measured on the filtered
+ones, and `sitesin_trinucmodel` the lower bound, since it counts only the positions the constraint
+was measured on. Do not describe either as the estimate on its own. Run of 2026-12-08,
+quality-neutral constraint, eight regions, the filter without a flank: U_obs 6.32 (upper) and 4.98
+(lower). Run of 2026-12-17, the constraint of `ud constraint` under the gap flank of 6, nine
+regions: U_obs 6.95 (upper) and 4.72 (lower), the lower one since job 25077774 of that day counted
+the second U_T on chromosomes 1-22. 6.95 and 4.72 are a pair (same constraint table, same nine
+regions); 4.98 is the pair of 6.32 and of neither.
 
 | Stage | Writes under `$DATA_HUMCHIMPORANGOR114/<region>/chrm<chr>/` |
 | --- | --- |
@@ -149,12 +163,13 @@ the estimate on its own. Run of 2026-12-08: U_obs 6.32 (upper) and 4.98 (lower).
 | human-seq | `human_seq.fa` + `human_seq_alnstat.txt` |
 | 4 | non-cds: `sm_output/singlent_lh_gapflank_6bpomitted.pickle` or `sm_output/trinucleotide_lh_gapflank_6bpomitted.pickle`; cds: `sm_output/singlent_lh.pickle` or `sm_output/trinucleotide_lh.pickle` (`trinucleotide`, not `trinuc`) |
 | human-triplets | `$DATA_HUMCHIMPORANGOR114/human_triplets/chrm<chr>.csv` |
-| triplets-sitesin-trinucmodel | `$DATA_HUMCHIMPORANGOR114/human_triplets_sitesin_trinucmodel/chrm<chr>.csv` |
+| regions-bed | `$DATA_HUMCHIMPORANGOR114/annotations_coordinates/genomic_regions/<region>.bed`, eleven files, every chromosome in each (written 2026-12-17) |
+| triplets-sitesin-trinucmodel | `$DATA_HUMCHIMPORANGOR114/human_triplets_sitesin_trinucmodel_gapflank_6bpomitted/chrm<chr>.csv` (chromosomes 1-22, job 25077774 of 2026-12-17). `human_triplets_sitesin_trinucmodel/` without the label holds the eight-region tables of 2026-12-08, which nothing writes or reads |
 | 5 | `results/tables/{singlent,trinuc}_ENS_gapflank_6bpomitted.csv`, `_constraint_gapflank_6bpomitted.csv` and `_constraint_mean_sem_gapflank_6bpomitted.csv`; with `--neutral quality` (no longer used), the three trinuc tables with `_qualityneutral_window<W>_qualitythreshold<T>` before the gap-flank label. The tables without the gap-flank label are of the earlier filter and are written by nothing |
 | mutability | `results/tables/`: `mutability_motiflength3_UTwholegenome.csv`, `average_mutrates_motiflength3_mean_sem_UTwholegenome.csv`, `UT_perregion_perchromosome_motiflength3_UTwholegenome.csv`, `UT_perregion_motiflength3_UTwholegenome.csv`, `length_perregion_UTwholegenome.csv` |
-| uobs | `results/tables/Uobs_perregion_perchromosome_UTwholegenome.csv`, `Uobs_perregion_UTwholegenome.csv`, `Uobs_summary_UTwholegenome.csv` (one row: U_obs and the other totals) |
-| mutability, uobs with `--sites sitesin_trinucmodel` | the same eight tables with `_sitesin_trinucmodel` in place of `_UTwholegenome`; the summary has no `sites_constraint_estimate` and no `fraction_of_sites_constraint_estimate` column |
-| compare-sites | `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv` |
+| uobs | `results/tables/Uobs_perregion_perchromosome_UTwholegenome_gapflank_6bpomitted.csv`, `Uobs_perregion_UTwholegenome_gapflank_6bpomitted.csv`, `Uobs_summary_UTwholegenome_gapflank_6bpomitted.csv` (one row: U_obs and the other totals). The gap flank of the constraint is at the end of the name; the U_T tables of the whole genome have none |
+| mutability, uobs with `--sites sitesin_trinucmodel` | the same eight tables with `_sitesin_trinucmodel` in place of `_UTwholegenome`, all with the gap-flank label at the end (`*_sitesin_trinucmodel_gapflank_6bpomitted.csv`), nine regions; the summary has no `sites_constraint_estimate` and no `fraction_of_sites_constraint_estimate` column. Written 2026-12-17. The eight tables `*_sitesin_trinucmodel.csv` without the label are of 2026-12-08 and are read by nothing |
+| compare-sites | `results/tables/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv` (written 2026-12-17) |
 | methylation-windows | `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/intermediate_files/bychromosome/chrm<chr>_window<W>_{persample,mean,samples}.csv`; with `--cpg-windows-only`, `chrm<chr>_window<W>_{mean_cpgwindows,samples}.csv` |
 | methylation-cpg-sites | `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/intermediate_files/methylation_CpGsites_{ab,a,b}_CHM13.csv` |
 | methylation-liftover | `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/intermediate_files/methylation_CpGsites_{ab,a,b}_GRCh38.csv`, `methylation_coordinates/liftover_data/methylation_CpGsites_CHM13_unmapped.bed`, `methylation_coordinates/liftover_data/methylation_CpGsites_{ab,a,b}_CHM13_dropped.csv`, `results/tables/methylation_liftover_summary.csv` |
@@ -165,8 +180,9 @@ the estimate on its own. Run of 2026-12-08: U_obs 6.32 (upper) and 4.98 (lower).
 | quality | `nonmasked_alldata_chrm<chr>/`, `singlent_nomasked.fa`, `quality_aligned_chrm<chr>/trinucleotide_filtered_window<W>_qualitythreshold<T>.fa`, `sm_output/trinucleotide_lh_window<W>_qualitythreshold<T>.pickle`; `ens-spscore` writes `results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv` |
 
 Keep the raw `eti` output in `<region>/alldata_chrm<chr>/`. It is not only the input of stages 1-3 and
-`human-seq`: `ud triplets-sitesin-trinucmodel` (`docs/human_seqtodo_plan.md`, chunk 6) reads the
-fragments again to find the blocks of the filtered alignments, and aligns every cds gene again.
+`human-seq`: `ud triplets-sitesin-trinucmodel` (`docs/human_seqtodo_plan.md`, chunk 6) aligns every
+cds gene again from `cds/alldata_chrm<chr>/`. For the other regions it reads what stage 3 wrote and
+not the fragments, so keep the three `trinucleotide_filtered_*_gapflank_6bpomitted` files together.
 
 ### Tables, then notebooks
 
@@ -178,32 +194,58 @@ is `ud mutability`).
    `FLANK` in its first code cell). Both series read the mean/SEM tables of the gap flank
    (`{singlent,trinuc}_constraint_mean_sem_gapflank_6bpomitted.csv`), measured against the stage 4
    fit of the flank-filtered intergenicAR, so they differ in the model only. It draws the regions of
-   `regions.CONSTRAINT_REGION_LABELS`: the eight of U_obs and `intergenic_RNA`. This is
+   `regions.CONSTRAINT_REGION_LABELS`: the nine regions of U_obs. This is
    not the constraint `ud uobs` reads (item 3).
 2. `ud human-triplets` -> `ud mutability` (Oman et al. 2022 trinucleotide mutability, normalised to
-   1.34e-8 per site over all ten regions of chromosomes 1-22) -> `04_summarystats_mutability.ipynb`.
-3. `ud uobs` (constraint of the quality-neutral table x U_T, per region and chromosome) ->
-   `05_Ud_estimation.ipynb` (`proportions_by_region_UTwholegenome.png`,
-   `mutrate_by_region_UTwholegenome.png`).
-4. `ud triplets-sitesin-trinucmodel` -> `ud mutability --sites sitesin_trinucmodel` -> `ud uobs
-   --sites sitesin_trinucmodel` -> `04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
-   `05_Ud_estimation_sitesin_trinucmodel.ipynb` (`proportions_by_region_sitesin_trinucmodel.png`,
-   `mutrate_by_region_sitesin_trinucmodel.png`). The copies differ from notebooks 04 and 05 in the
-   `SITES` value of the first code cell and in the text; change the plotting code in both.
+   1.34e-8 per site over every counted region of chromosomes 1-22) -> `04_summarystats_mutability.ipynb`.
+3. `ud uobs` (constraint of `trinuc_constraint_gapflank_6bpomitted.csv` x U_T, per region and
+   chromosome, nine regions) -> `05_Ud_estimation.ipynb`
+   (`proportions_by_region_UTwholegenome_gapflank_6bpomitted.png`,
+   `mutrate_by_region_UTwholegenome_gapflank_6bpomitted.png`; `FLANK` in its first code cell).
+4. `ud triplets-sitesin-trinucmodel` -> `ud mutability --sites sitesin_trinucmodel` ->
+   `ud uobs --sites sitesin_trinucmodel` -> `04_summarystats_mutability_sitesin_trinucmodel.ipynb` and
+   `05_Ud_estimation_sitesin_trinucmodel.ipynb`
+   (`proportions_by_region_sitesin_trinucmodel_gapflank_6bpomitted.png`,
+   `mutrate_by_region_sitesin_trinucmodel_gapflank_6bpomitted.png`). The copies differ from notebooks
+   04 and 05 in the `SITES` value of the first code cell, in `FLANK` of notebook 04 (`None` across
+   the whole genome, whose U_T does not depend on the filter; `GAP_FLANK` in the copy) and in the
+   text; change the plotting code in both. The two copies read the gap-flank tables since
+   2026-12-17 and were run that day, after those tables were written.
 
-Item 3 describes the code as it is. Since 2026-12-15 the quality-neutral tables are no longer
-to be used (user's decision; "Things that bite"): notebook 02 reads the tables of `ud constraint`
-(item 1), and `ud uobs` has to be changed to read them, which is not done.
+The four notebooks take their regions and the names on the x axis from
+`mutability.region_labels(SITES)`: the nine regions with a constraint, for both U_T. The four
+were run on 2026-12-17.
 
 `ud mutability` and `ud uobs` take seconds and read small tables; `ud constraint` loads every fit
 (31.5 GB at its peak in the last run alone; submit `05_ens_constraint_tables.sh`, which asks for 40 GB). Notebooks use the `udenv` kernel,
 read `results/tables` and write `results/figures` through `config.results_dir`, and are committed
 with outputs (nbstripout runs with `--keep-output`; it strips execution counts only).
 
-Five tables in `results/tables/` belong to the earlier method (U_T from `human_seq.fa`, X included)
+`results/tables/using_sps_quality/` and `results/figures/using_sps_quality/` hold what was made
+before the gap-flank filter (moved 2026-12-17, user's decision; the user moved the figures, and the
+27 tables without `_gapflank_6bpomitted` followed): every table and figure named in the next
+paragraph, the six `{singlent,trinuc}_{ENS,constraint,constraint_mean_sem}.csv` of the earlier
+filter, the eight `*_sitesin_trinucmodel.csv` of 2026-12-08, the three `trinuc_*_qualityneutral_*`
+tables and `trinuc_ENS_spscore_window60_qualitythreshold0.5.csv`. Not all of them used the
+quality-aligned neutral reference; the folder is "before the flank". No command reads or writes
+there: `ud quality ens-spscore` and `ud constraint --neutral quality` would still write into
+`results/tables/` itself, and `notebooks/exploratory/ens_quality_aligned.ipynb` still looks for
+`trinuc_ENS.csv` and the spscore table in `results/tables/`. Six tables without the label stayed in
+`results/tables/` because they are current: the five `*_UTwholegenome.csv` U_T tables (read by
+`ud uobs` and notebooks 04 and 05; that U_T does not depend on the filter) and
+`methylation_liftover_summary.csv`. `results/figures/alignment_quality/` and
+`results/figures/methylation_data/` were left where they are.
+
+Five tables of `results/tables/using_sps_quality/` belong to the earlier method (U_T from `human_seq.fa`, X included)
 and are written by nothing any more: `mutability_motiflength3.csv`,
 `average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv`,
 `length_perregion.csv` and `Uobs_qualityneutral_window60_qualitythreshold0.5.csv`.
+Since 2026-12-17 nothing writes these either: the three `Uobs_*_UTwholegenome.csv` and the three
+`Uobs_*_sitesin_trinucmodel.csv` without a gap-flank label (quality-neutral constraint, 6.32 and
+4.98), `UT_methods_comparison_sitesin_trinucmodel.csv`, and the figures
+`proportions_by_region_UTwholegenome.png` and `mutrate_by_region_UTwholegenome.png`. The three
+whole-genome ones no longer agree with the `_UTwholegenome` U_T tables of `results/tables/`, which
+hold nine regions.
 
 `06_methylation_windows.ipynb` plots the mean tables of `ud methylation-windows` and the two files of
 the paper (figures in `results/figures/methylation_data/`). It is the one notebook that reads its
@@ -245,7 +287,9 @@ stage 4 to some regions, pass a repeatable `--region` to the command, or put
 Wrappers 03, 04 and 05 use the default gap flank (6); `GAP_FLANK=<columns>` in front of
 `scripts/submit.sh` gives another, and must be the same for the three. The cds fits do not depend on
 the flank: after filtering again, fit the nine non-cds regions alone (the `REGIONS` line in `04_fit.sh`).
-`03d_triplets_sitesin_trinucmodel.sh` is `--array=1-22` (no X, no Y; 8 GB, 2 h).
+`03d_triplets_sitesin_trinucmodel.sh` is `--array=1-22` (no X, no Y; 8 GB, 2 h asked, for which
+Slurm allocates 2 CPUs a task; job 25077774 of 2026-12-17 took 40 s to 12 min 12 s a task, chromosome 2 the
+longest, and 1.4 GB at most; `GAP_FLANK` as for wrappers 03, 04 and 05).
 `06_methylation_windows.sh` is `--array=1-24` (8 GB, 1 h; four window sizes, or `WINDOWS="..."`; 100 b
 windows need `--mem=32G` after the wrapper's name, the sites, `WINDOWS="1" CPG_WINDOWS_ONLY=1`, `--mem=24G`).
 `06a_methylation_cpg_sites.sh` (8 GB, 30 min) and `06b_methylation_liftover.sh` (24 GB, 2 h) are one job
@@ -274,46 +318,87 @@ stage 4 is expected; stage 5 skips Y.
   models and intronsAR on chromosome 16 in singlent; under the earlier filter, intronsAR on
   chromosomes 8 and 16). The ENS and
   constraint tables keep X and the values as computed. Change the rule there, not in a notebook.
-- **The quality-aligned intergenicAR is no longer the neutral reference** (user's decision,
-  2026-12-15): the constraint and U_obs are to be measured against the stage 4 intergenicAR fit
-  (`ud constraint`, `--neutral main`), for both models. The code had not followed on that day:
-  `ud uobs` still reads the quality-neutral table (`uobs.NEUTRAL = "quality"`), and every
-  committed U_obs table, the 6.32 and 4.98 above included, is of the quality neutral. Notebook 02
-  followed on 2026-12-15 (the gap-flank tables of `ud constraint`). Do not submit `ud quality` or
-  `ud constraint --neutral quality` for a result, and do not describe a quality-neutral number as
-  the current estimate (`docs/todo.md`, first entry of "Analysis decisions still open").
-- **The gap-flank filter reaches the constraint only** (user's decision, 2026-12-15: U_T and U_obs
-  under it are deferred, `docs/todo.md`). `ud triplets-sitesin-trinucmodel`, `ud mutability`,
-  `ud uobs`, `ud compare-sites` and notebooks 04 and 05 have no `--gap-flank` and still read the
-  non-cds files without the label (`trinucleotide_filtered.fa` and the quality-neutral constraint
-  table), which are of the earlier filter and which stage 3 can no longer write. Do not combine a
-  gap-flank constraint with those U_T tables and call it U_obs. The path helpers of `regions.py`
-  take `flank` and give the unlabelled name without it; that default is what those commands rely
-  on. Stages 3, 4 and 5 were run with the new filter on 2026-12-15 and 16 (jobs 25060645, 25068238
-  and 25068734: the eight non-cds regions, chromosomes 1-22 and X, both models), and on
-  `intergenic_RNA` on 2026-12-16 (jobs 25069135, 25070106 and 25070499).
+- **The quality-aligned intergenicAR is no longer the neutral reference** (user's decisions,
+  2026-12-15 and 2026-12-17): the constraint and U_obs are measured against the stage 4
+  intergenicAR fit (`ud constraint`, `--neutral main`). Notebook 02 followed on 2026-12-15 and
+  `ud uobs` on 2026-12-17 (`uobs.NEUTRAL = "main"`, `uobs.constraint_path`): it reads
+  `trinuc_constraint_gapflank_<x>bpomitted.csv` and has no `--window` or `--threshold`. A
+  quality-neutral table in the tables folder is never read in its place. Do not submit
+  `ud quality` or `ud constraint --neutral quality` for a result, and do not describe a
+  quality-neutral number (6.32, 4.98) as the current estimate.
+- **The gap-flank filter reaches both U_T methods since 2026-12-17, and both bounds are computed
+  under it: U_obs 6.95 (upper) and 4.72 (lower).** `ud triplets-sitesin-trinucmodel`, `ud uobs` and
+  `ud compare-sites` take `--gap-flank` (default 6), and `ud mutability` takes it with
+  `--sites sitesin_trinucmodel` only (default 6; refused with the whole genome, whose U_T does not
+  depend on the filter). The flank is part of the sites: `mutability.sites_of("sitesin_trinucmodel",
+  flank)` names the count folder, the five U_T tables and the alignments the counts are checked
+  against, and raises without a flank; `mutability.sites_of("wholegenome")` raises with one.
+  `ud uobs --sites sitesin_trinucmodel --gap-flank x` reads the constraint of flank x and the U_T
+  of flank x (`uobs.ut_sites`), never the unlabelled `*_sitesin_trinucmodel.csv` tables of
+  2026-12-08, so the constraint and the U_T are of the same alignments. The refusal of before
+  (the constraint table held `intergenic_RNA`, that U_T did not) no longer triggers: both hold the
+  nine regions. What stands in its place is the label and one check: `ud mutability --sites
+  sitesin_trinucmodel` refuses a count table whose `aln_length` column is not the length in the
+  alnstat file of the alignment now in the store (`mutability.check_counted_alignments`), so
+  filtering again (stage 1 or 3) means counting again. It does not see a fit made from another
+  file: on chromosomes 21 and 22 the alignment inside every trinuc pickle was the file counted, in
+  the three species (checked 2026-12-17, by hand). `uobs.table_paths` and `uobs.run` have no
+  default for the flank. The path helpers of `regions.py` take `flank` and give the unlabelled
+  name without it; cds relies on that (`region_flank`). Stages 3, 4 and 5 were run with the new
+  filter on 2026-12-15 and 16 (jobs 25060645, 25068238 and 25068734: the eight non-cds regions,
+  chromosomes 1-22 and X, both models), and on `intergenic_RNA` on 2026-12-16 (jobs 25069135,
+  25070106 and 25070499).
 - `flank_filter.filter_block` works the kept columns out twice: `omit_degenerates` per slice, and
   `kept_stretches`, which exists because `omit_degenerates` does not say which columns it kept. It
   raises unless the two agree, so change both together. Ask cogent3 for gaps with
   `get_gap_array(include_ambiguity=False)`: by default `?` counts as a gap and every masked repeat
   would get a flank. A cogent3 `concat` result has no `source`; `filter_block` puts it back.
-- The `*_stretches_gapflank_<x>bpomitted.csv` table of stage 3 has no reader yet. A fragment whose
-  Human record cannot be placed (a name of another form, or a length that is not the one of its
-  name) is filtered all the same and its rows have empty `strand`, `genome_start` and
-  `genome_stop`; `ud filter-noncds` prints how many. On chromosome 22 (utr5, utr3, intergenicAR)
-  every stretch was placed and its Human bases were the genome at its coordinates.
+- The `*_stretches_gapflank_<x>bpomitted.csv` table of stage 3 is read by
+  `ud triplets-sitesin-trinucmodel` (the trinuc one; the singlent one has no reader). A fragment
+  whose Human record cannot be placed (a name of another form, or a length that is not the one of
+  its name) is filtered all the same and its rows have empty `strand`, `genome_start` and
+  `genome_stop`; `ud filter-noncds` prints how many, and the counting command stops the chromosome
+  on such a row (user's decision, 2026-12-17). There is none in the trinuc tables of chromosomes
+  1-22 (2026-12-17). On chromosomes 19, 21 and 22 every stretch of the nine regions was placed and
+  its Human bases were the genome at its coordinates. 52% of the stretches are of records written
+  on the minus strand: their bases in the filtered file are the reverse complement of the genome
+  and are turned back before counting (`blocks_sitesin_trinucmodel.stretch_pieces`). A change
+  there that counts them as written passes every refusal; the tests compare the counts with the
+  chromosome read on the plus strand.
 - `stages/mutability.py` adds with Python's built-in `sum` in a fixed trinucleotide order; that
   reproduces the committed tables to the last digit. Do not replace it with numpy or pandas sums.
-- `mutability` and `uobs` take the sites as an argument (`mutability.sites_of("wholegenome")`); there
-  is no module-level label. Every table path, count folder and region list comes from it, so `ud
-  uobs --sites X` can only read the U_T of `ud mutability --sites X`. Keep it that way: a label that
-  only renamed the outputs would let one method's U_T be written under the other's name.
-- `ud triplets-sitesin-trinucmodel` writes a table only if its blocks are `trinucleotide_filtered.fa`
-  exactly, in the order of the data store (`os.listdir` order, not sorted), in the three species.
-  It removes the chromosome's earlier table first, so a run that stops leaves none. A cds gene whose
-  Human record is not its annotated coding sequence stops the chromosome. Filtering cds again (stage 1)
-  means counting again; the non-cds files it reads are no longer written by stage 3 (the gap-flank
-  entry above).
+- `mutability` and `uobs` take the sites as an argument (`mutability.sites_of("wholegenome")`,
+  `mutability.sites_of("sitesin_trinucmodel", flank)`); there is no module-level label. Every table
+  path, count folder and region list comes from it, so `ud uobs --sites X` can only read the U_T of
+  `ud mutability --sites X`. Keep it that way: a label that only renamed the outputs would let one
+  method's U_T be written under the other's name. A notebook passes `FLANK` to
+  `mutability.table_paths(TABLES, SITES, FLANK)`: `None` across the whole genome.
+- Which regions get a U_T is said per set of sites, `mutability.Sites.ut_regions`. Since 2026-12-17
+  it is the nine of `regions.CONSTRAINT_REGION_LABELS` for both (`regions.REGION_LABELS` and
+  `FIGURE_REGIONS`, the eight, are gone). `mutability.figure_regions` has no default regions, and
+  `mutability.region_labels(sites)` gives a notebook the regions and names of its sites. `ud uobs`
+  takes the same list and refuses a constraint table that does not hold exactly those regions
+  ("lacks ..." or "also holds ..."), and `ud compare-sites` refuses two U_obs tables of different
+  regions. Neither is to be worked around by leaving rows out.
+- `numb_sites_ratio` of `ud compare-sites` is not the share of a subset for intronsAR: its alignment
+  holds the focal repeats inside exons, which across the whole genome are `other` or `cds` (0.9%
+  to 3.3% of its bases on chromosomes 19, 21 and 22, counted 2026-12-17). The other eight regions
+  are subsets on those chromosomes.
+- On the sites in the trinucleotide model the window stays inside each stretch (user's decision,
+  2026-12-17, as decision 6B before): a stretch of L bases gives L - 2 trinucleotides and counts L
+  positions, so 2.5% to 4.2% of the positions have no window of their own (mean stretch 47 to 72
+  bases). The neighbouring genome base is not used.
+- `ud triplets-sitesin-trinucmodel` writes a table only if, for every region but cds, the stretches
+  of stage 3 follow one another over the whole filtered alignment, that alignment has the length of
+  its alnstat file, and the Human bases of every stretch are the genome at its coordinates. It does
+  not compare the Chimpanzee and Orangutan rows with anything: that the file is what stage 3 kept is
+  checked in stage 3 (`flank_filter.filter_block`). For cds it writes only if the blocks of the
+  genes aligned again are `trinucleotide_filtered.fa` exactly, in the order of the data store
+  (`os.listdir` order, not sorted), in the three species; a cds gene whose Human record is not its
+  annotated coding sequence stops the chromosome. It removes the chromosome's earlier table first,
+  so a run that stops leaves none. The earlier non-cds path (blocks found again in the raw fragments
+  with the filter without a flank) was removed on 2026-12-17 (user's decision): the eight-region
+  tables of 2026-12-08 cannot be counted again.
 - Comparing mutation rates (about 1e-8) with `numpy.isclose` needs `atol=0`: the default `atol=1e-8`
   makes any two rates "close".
 - Stage 5 pads the three stop codons into the trinuc cds motif probabilities (1e-12 pseudocount)
@@ -346,37 +431,71 @@ stage 4 is expected; stage 5 skips Y.
   them on 2026-12-15 and 16, so every `*_gapflank_6bpomitted*` file and table is of those calls.
   `human-seq` and the quality branch have not been run on them: the files without the gap-flank
   label (filtered alignments, fits and tables), `human_seq.fa`, `nonmasked_alldata_chrm*` and
-  `quality_aligned_chrm*` are of the earlier extractions, and `ud triplets-sitesin-trinucmodel` writes nothing for these regions:
-  it compares the new fragments with the `trinucleotide_filtered.fa` of the earlier ones. Running
-  stage 3 again no longer mends that (it writes the gap-flank files, which the command does not
-  read; `docs/todo.md`, "U_T and U_obs under the gap-flank filter"). Check the dates of
+  `quality_aligned_chrm*` are of the earlier extractions. `ud triplets-sitesin-trinucmodel` reads
+  the gap-flank files since 2026-12-17, so its counts are of the calls of 2026-12-14. Check the dates of
   `<region>/chrm<chr>/*_filtered*.fa` against the raw folder before describing a result as
   RNA-masked (`docs/todo.md`).
-- **`triplet_coords` follows the extraction of 2026-12-14 since 2026-12-16; the count tables and the
-  whole-genome U_T do not** (user's decision, 2026-12-16: the rest of the U_T calculation later).
-  It builds eleven regions: proximal5IG, proximal3IG and distalIG without the RNA genes
-  (`RNA_allAR_1column.txt`), and `intergenic_RNA` (the `rna_coords` table minus the repeats of
-  `allAR_1column.txt`, read on the plus strand like introns). `human_triplets/chrm<chr>.csv` and
-  every `_UTwholegenome` table are still of the ten regions of before, and "ten regions" in this
-  file describes those tables. Until `ud human-triplets` is run again on every chromosome (it
-  overwrites; user's decision, no copy is kept), `ud mutability --sites wholegenome` refuses the
-  count tables: ten rows where it expects eleven. After the recount `intergenic_RNA` enters only
-  the constant that sets the mean rate, like intergenicAR and `other`, until it is in
-  `regions.REGION_LABELS`, and the upper bound no longer pairs with the lower one, which still counts
-  the RNA genes inside the three regions (`docs/todo.md`, "Left after `triplet_coords`").
-  `build_blocks` takes the RNA genes (`RnaMask`) with no default. Checked 2026-12-16: 314,617,780
-  bp of `intergenic_RNA` on chromosomes 1-22 before `N` is cut, as the annotation predicts; on
-  chromosomes 21 and 22 the blocks of the six other regions are those of before.
+- **The whole-genome U_T and U_obs are of the extraction of 2026-12-14 since 2026-12-17.**
+  `triplet_coords` builds eleven regions (since 2026-12-16): proximal5IG, proximal3IG and distalIG
+  without the RNA genes (`RNA_allAR_1column.txt`), and `intergenic_RNA` (the `rna_coords` table
+  minus the repeats of `allAR_1column.txt`, read on the plus strand like introns).
+  `ud human-triplets` was run again on chromosomes 1-22 and X on 2026-12-17 (job 25076786; it
+  overwrote the ten-region tables of 2026-12-07, no copy kept, user's decision; they can be had
+  again from the module at commit 617b24d). Checked that day: the six other regions are the
+  counts of before on every chromosome, and on chromosomes 1-22 the three intergenic regions lost
+  318.5 Mb, 314,417,776 bp to `intergenic_RNA` and 4.1 Mb to `other`. `ud mutability` and
+  `ud uobs` were run into `results/tables/` the same day, and notebooks 04 and 05 after them:
+  U_T 49.19 over nine regions (49.32 over the eight of 2026-12-08), `intergenic_RNA` 8.14,
+  distalIG 7.21 (was 15.05), proximal5IG 0.39, proximal3IG 0.34, the five genic regions higher by
+  4 parts in a million (the constant). **U_obs 6.95**, the upper bound, with the constraint of
+  `ud constraint` under the gap flank of 6: introns 2.91, intronsAR 1.59, `intergenic_RNA` 0.85,
+  cds 0.75, distalIG 0.34, utr3 0.23, proximal5IG 0.12, utr5 0.10, proximal3IG 0.06; one
+  negative constraint used as 0 (distalIG, chromosome 22). It cannot be set beside 6.32: the
+  neutral reference, the filter and the regions all differ. `build_blocks` takes
+  the RNA genes (`RnaMask`) with no default.
+- **The lower bound under the gap flank of 6 is U_obs 4.72** (2026-12-17; job 25077774 counted
+  chromosomes 1-22, then `ud mutability --sites sitesin_trinucmodel`, `ud uobs --sites
+  sitesin_trinucmodel` and `ud compare-sites` in the session, and the two notebook copies). It is
+  the pair of 6.95: the same constraint table, the same nine regions, the same negative constraint
+  used as 0 (distalIG, chromosome 22). 1,208,339,352 positions are counted, 66.0% of the
+  1,832,178,277 of the whole-genome U_T, and U_T is 32.38 by construction (2 x 1.34e-8 x the
+  positions; 49.19 across the whole genome). Per region: introns 1.95, intronsAR 1.04, cds 0.63,
+  `intergenic_RNA` 0.56, distalIG 0.21, utr3 0.16, proximal5IG 0.07, utr5 0.06, proximal3IG 0.03.
+  The lower U_obs is 0.68 of the upper one, between 0.59 (proximal5IG) and 0.84 (cds) per region;
+  the mean mutation rate of a region differs by at most 1.2% between the two, but for utr5 (4.7%
+  lower on the filtered sites). Checked that day on the 22 count tables: each region's `aln_length`
+  adds up to the columns of its filtered alignments, the cds rows are those of 2026-12-08 on every
+  chromosome, and no position of a non-cds region is held twice. That the alignment inside each
+  fit pickle is the file counted was compared on chromosomes 21 and 22 only.
+- `annotations_coordinates/genomic_regions/<region>.bed` (`ud regions-bed`, `stages/regions_bed.py`,
+  added 2026-12-17 at the user's request, who gave the folder and the format) are the eleven regions
+  of `triplet_coords.chromosome_blocks` as BED3: chromosome (`22`, not `chr22`), start, stop, 0-based
+  and half-open, no header, no strand, chromosomes 1-22, X and Y in the order of their names as text
+  (`sort -k1,1 -k2,2n`). They are the masked regions, not the `--ref_coords` tables of
+  `genic_coordinates/`, `intergenic_coordinates/` and `rna_coordinates/`, which are the windows given
+  to `eti` before masking and are not converted. The stretches of `N` are cut out
+  (`triplet_counts.split_at_unknown`), so a file holds the bases `ud human-triplets` counted, and
+  rows that touch (cds, utr5 and utr3 blocks of different strands) are one row, so a file can have
+  fewer rows than `n_blocks`. The command writes nothing unless every chromosome gives the
+  `n_blocks` and `length` of its `human_triplets/chrm<chr>.csv` (Y has none), so running
+  `ud human-triplets` again means running it again. Written 2026-12-17: 10,502,126 rows and
+  2,937,639,113 bases in all, no base in two files; on chromosomes 1-22 the bases of the nine
+  regions are `length_perregion_UTwholegenome.csv`. They are the annotated regions of the Human
+  genome, not the positions in a filtered alignment. Nothing reads them yet.
+- The count table of 2026-12-08 of chromosome 22 (`human_triplets_sitesin_trinucmodel/chrm22.csv`,
+  no gap-flank label) was written again on 2026-12-09, after the committed `_sitesin_trinucmodel`
+  tables: its intronsAR row differs (5,739,546 positions, 6,063,825 in the committed table), so
+  the committed tables, 4.98 included, are not what that folder gives. Nothing reads the folder
+  any more. Its cds rows are the cds rows of the new tables on chromosomes 21 and 22.
 - `intergenic_RNA` (`rna_coords.py`, `scripts/download/intergenic_RNA.sh`, added 2026-12-14) is a
-  region of stages 3, 4 and 5 since 2026-12-16, **for its constraint only** (user's decision,
-  2026-12-16): it is in `regions.REGIONS`, `NONCDS_REGIONS`, `COORDINATE_NAMED_REGIONS` and so
-  `CONSTRAINT_REGIONS`, and in `CONSTRAINT_REGION_LABELS`, which notebook 02 draws. It is not in
-  `REGION_LABELS` / `FIGURE_REGIONS`, which stay at the eight regions that have a U_T: `ud mutability`,
-  `ud uobs` and notebooks 04 and 05 take their regions from there, and adding it makes them ask for
-  a U_T nothing has counted. So `ud constraint` writes nine regions and every U_T and U_obs table
-  holds eight; `ud uobs` must not be pointed at a nine-region constraint table before U_T has the
-  class (it refuses: the row counts differ). The rest of the plan of 2026-12-15 (it enters U_obs as
-  a ninth region) is in `docs/todo.md` ("Plan to make `intergenic_RNA` a region"). Stage 3 was
+  region of stages 3, 4 and 5 since 2026-12-16 (user's decision of that day: the constraint first)
+  and of the whole-genome U_T since 2026-12-17 (user's request): it is in `regions.REGIONS`,
+  `NONCDS_REGIONS`, `COORDINATE_NAMED_REGIONS` and so `CONSTRAINT_REGIONS`, and in
+  `CONSTRAINT_REGION_LABELS`, which notebook 02 draws and both U_T take their regions from (the
+  U_T on the sites in the trinucleotide model since it reads the gap-flank alignments,
+  2026-12-17; its rows of 2026-12-08 hold eight regions). So `ud constraint` and both
+  `ud mutability` write nine regions, as do the U_obs tables. The plan of 2026-12-15 is in
+  `docs/todo.md` ("Plan to make `intergenic_RNA` a region"). Stage 3 was
   run on the class on 2026-12-16 (job 25069135, chromosomes 1-22 and X, both models; the Y task
   fails, no fragment is kept): on chromosomes 1-22, 210,545,411 columns (singlent) and 206,351,046
   (trinuc); 7,828 of 32,673 fragments skipped (5,889 with a species missing, 1,939 with several
@@ -439,4 +558,36 @@ stage 4 is expected; stage 5 skips Y.
 - `ud quality masked-databank` never overwrites: the cogent3 apps write through scinexus `apply_to`,
   which skips every fragment whose output file already exists. To redo it, delete the
   `nonmasked_alldata_chrm<chr>` folders first.
-- `.gitignore` ignores `*.csv` except under `results/tables/` and the archived `output_data/` folders.
+- `.gitignore` ignores `results/` as a whole (since commit 617b24d) and `*.csv` outside the
+  archived `output_data/` folders. The tables and figures committed before stay tracked and show
+  up as modified when rewritten; a new one (every `*_gapflank_6bpomitted*` table and figure) is
+  not tracked and does not appear in `git status`. Whether to add them is the user's to decide.
+- `$DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC/methbase2_hg38/`
+  (added 2026-12-17; the user moved `methylation_coordinates_UCSC/` into `annotations_coordinates/`
+  that day, and `scripts/slurm/methbase2_hmr.sh`, `docs/methylation_sources.md` and `docs/todo.md`
+  still name it under the data root: the wrapper would write a new folder there) holds
+  the hypomethylated regions of the 161 human sperm methylomes of MethBase2 on hg38, one BED file per
+  methylome with its checksum, and `manifest/` (`docs/methylation_sources.md`). It is another data
+  set than GSE222340 in `methylation_coordinates/`, and nothing reads it yet. The files are as UCSC
+  returns them: `chr` names, 0-based `[start, end)`, and six columns (with the CpG count) in 64 files
+  but three (positions only) in 97; do not fill in the missing columns. A region is called per
+  methylome by a fitted two-state model (`dnmtools hmr`), not by a fixed methylation level, so it is
+  not the rule of `CpGs_lowmethylation_<samples>_windows.csv`. It was downloaded under an exception
+  to the no-download rule that the user gave for that task only; running the script again needs the
+  user's word. `methbase2_hg38_trial/` beside it is the trial and can be deleted.
+  `allsamples_union.hmr.bed` beside them (2026-12-17, at the user's request) is the union of the 161:
+  three columns without a header, `chr` names in text order, 120,984 regions and 438,483,930 bases.
+  It is every base in a region of at least one methylome, so the most inclusive set, and it is made by
+  `bedtools merge` alone (`STEP=union` of the wrapper, which refuses to replace it).
+- `annotations_coordinates/genomic_regions_and_methylation/<region>_allsamples_union_hmr.bed`
+  (2026-12-17, at the user's request, who made the folder) is `bedtools intersect` of each file of
+  `ud regions-bed` with that union: the part of the region inside an HMR of at least one methylome,
+  BED3 with the names of the region files (`22`), each row inside one row of the region and one HMR.
+  `scripts/methylation/regions_hmr_intersect.sh` writes them and
+  `genomic_regions_allsamples_union_hmr_summary.tsv` beside them (run from the repo root in `Udenv`,
+  33 s, no job; it takes `chr` off the union, leaves chrM out, and refuses to replace a file).
+  bedtools gives the HMRs inside one row of a region in no fixed order, so the script sorts its
+  output. 438,419,976 of the 438,467,397 bases of the union on chromosomes 1-22, X and Y are in a
+  region (the 47,421 others are `N`): 14.9% of the genome's bases, from 7.0% of intronsAR to 73.9%
+  of utr5. These are shares of the annotated regions in the most inclusive HMR set, not methylation
+  levels and not the sites of a filtered alignment.

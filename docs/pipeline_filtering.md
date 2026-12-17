@@ -89,8 +89,11 @@ columns in the filtered file (0-based, stop not included); `genome_start` and `g
 Human bases on the plus strand, numbered as in the name of the Human record; `strand` the strand
 that record is written on (-1: the stretch is the reverse complement of the genome). A stretch
 holds no gap, so its Human bases are consecutive. The three genome columns are empty for a fragment
-whose Human record cannot be placed (the command prints how many there are). Nothing reads the
-table yet: it is there for U_T on the sites in the trinucleotide model (`docs/todo.md`).
+whose Human record cannot be placed (the command prints how many there are).
+`ud triplets-sitesin-trinucmodel` reads the table of the trinucleotide alignment, since 2026-12-17:
+it counts the Human trinucleotides of the stretches (U_T on the sites in the trinucleotide model,
+`docs/pipeline_constraint_estimates.md`) and stops on a stretch without coordinates. There is none
+in the trinucleotide tables of chromosomes 1-22.
 
 `omit_degenerates` does not report the columns it kept, so `filter_block` works them out a second
 time and stops with an error unless they are the filtered block, letter by letter.
@@ -103,8 +106,8 @@ alone kept of the same fragments.
 
 The filter used before (`omit_degenerates` on the whole fragment, no flank) cannot be run any more.
 Its files, `<label>.fa` and `<label>_alnstat.txt` without the gap-flank label, stay in the data
-store; `ud triplets-sitesin-trinucmodel` still reads them (`docs/todo.md`). cds is not filtered
-this way: stage 1 keeps its filter and its file names.
+store; nothing reads them since 2026-12-17, when `ud triplets-sitesin-trinucmodel` went over to
+the gap-flank files. cds is not filtered this way: stage 1 keeps its filter and its file names.
 
 ## Human sequence per region
 

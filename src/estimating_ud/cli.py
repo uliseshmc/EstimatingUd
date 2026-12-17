@@ -120,7 +120,7 @@ def sites_option(f):
         type=click.Choice(SITES_CHOICES),
         help="Positions the trinucleotides were counted on: the whole genome (ud human-triplets, tables "
         "*_UTwholegenome.csv) or the sites in the trinucleotide model (ud triplets-sitesin-trinucmodel, "
-        "tables *_sitesin_trinucmodel.csv).",
+        "tables *_sitesin_trinucmodel_gapflank_<x>bpomitted.csv).",
     )(f)
 
 
@@ -262,6 +262,36 @@ def human_triplets(chrm, data_root):
     from estimating_ud.stages import human_triplets as stage
 
     click.echo(stage.run(chrm, data_root))
+
+
+@main.command("regions-bed")
+@click.option(
+    "--chrm",
+    "chromosomes",
+    multiple=True,
+    type=click.Choice(CHROMOSOMES),
+    help="For a trial: only these chromosomes; repeatable, and needs --out-dir. Default: 1-22, X and Y.",
+)
+@click.option(
+    "--out-dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="For a trial: write the files to this folder, not to the data store.",
+)
+@data_root_option
+def regions_bed(chromosomes, out_dir, data_root):
+    """Where every genomic region lies on the Human genome, one BED file per region.
+
+    The eleven regions of triplet_coords (the positions left unmasked when each region was extracted,
+    and other), without the stretches of N: the bases ud human-triplets counts. Three columns, no
+    header: chromosome (22, not chr22), start and stop, 0-based and half-open; no strand, and rows
+    that touch are one row. Writes <data root>/annotations_coordinates/genomic_regions/<region>.bed,
+    replacing what is there, and only if every chromosome agrees with its table of ud human-triplets.
+    """
+    from estimating_ud.stages import regions_bed as stage
+
+    for path in stage.run(data_root, chromosomes=chromosomes or None, out_dir=out_dir, report=click.echo):
+        click.echo(path)
 
 
 @main.command("methylation-windows")
@@ -497,16 +527,20 @@ def methylation_level_windows(samples, window, threshold, out_dir, data_root):
 
 @main.command("triplets-sitesin-trinucmodel")
 @chrm_option
+@gap_flank_option
 @data_root_option
-def triplets_sitesin_trinucmodel(chrm, data_root):
-    """Trinucleotide counts on the blocks of the filtered alignments, the eight regions with a constraint.
+def triplets_sitesin_trinucmodel(chrm, gap_flank, data_root):
+    """Trinucleotide counts on the filtered trinucleotide alignments, the nine regions with a constraint.
 
-    Reads the raw fragments again and stops, writing nothing, unless their blocks are exactly
-    trinucleotide_filtered.fa. Writes <data root>/human_triplets_sitesin_trinucmodel/chrm<chr>.csv.
+    Every region but cds: reads the alignment of --gap-flank and its stretches table (stage 3) and
+    stops, writing nothing, unless the stretches are the whole alignment and their Human bases are
+    the genome at their coordinates. cds: aligns every gene again and stops unless the kept columns
+    are trinucleotide_filtered.fa. Writes
+    <data root>/human_triplets_sitesin_trinucmodel_gapflank_<x>bpomitted/chrm<chr>.csv.
     """
     from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
 
-    click.echo(stage.run(chrm, data_root, report=click.echo))
+    click.echo(stage.run(chrm, data_root, gap_flank, report=click.echo))
 
 
 @main.command("fit")
@@ -580,38 +614,56 @@ def constraint(data_root, submodels, chromosomes, neutral, window, threshold, ga
 @main.command("mutability")
 @data_root_option
 @sites_option
+@click.option(
+    "--gap-flank",
+    "gap_flank",
+    default=None,
+    type=click.IntRange(min=0),
+    help="For --sites sitesin_trinucmodel only: the gap flank of stage 3 whose alignments the positions are those "
+    f"of ({GAP_FLANK} if not given). It names the count tables read and the tables written "
+    "(_gapflank_<x>bpomitted). The whole genome takes none: its positions do not depend on the filter.",
+)
 @results_option
-def mutability(data_root, sites, results):
+def mutability(data_root, sites, gap_flank, results):
     """Mutation rates, U_T and lengths per region from the trinucleotide count tables of --sites, chr 1-22."""
     from estimating_ud.stages import mutability as stage
 
-    for path in stage.run(data_root, tables_dir_of(results), sites):
+    if stage.depends_on_filter(sites):
+        gap_flank = GAP_FLANK if gap_flank is None else gap_flank
+    elif gap_flank is not None:
+        msg = f"--gap-flank is for --sites sitesin_trinucmodel: the positions of --sites {sites} do not depend on the filter"
+        raise click.UsageError(msg)
+    for path in stage.run(data_root, tables_dir_of(results), sites, gap_flank):
         click.echo(path)
 
 
 @main.command("uobs")
 @sites_option
-@window_options
+@gap_flank_option
 @results_option
-def uobs(sites, window, threshold, results):
-    """U_obs: constraint (ud constraint --neutral quality) x U_T (ud mutability --sites) per region and chromosome, chr 1-22."""
+def uobs(sites, gap_flank, results):
+    """U_obs: constraint (ud constraint, the trinuc table of --gap-flank) x U_T (ud mutability --sites) per region and chromosome, chr 1-22.
+
+    With --sites sitesin_trinucmodel the U_T read is the one counted on the alignments of the same --gap-flank.
+    """
     import pandas as pd
 
     from estimating_ud.stages import uobs as stage
 
-    paths = stage.run(tables_dir_of(results), sites, window, threshold)
+    paths = stage.run(tables_dir_of(results), sites, gap_flank)
     for path in paths:
         click.echo(path)
-    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results), sites)['summary'])['Uobs'].iloc[0])!r}")
+    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results), sites, gap_flank)['summary'])['Uobs'].iloc[0])!r}")
 
 
 @main.command("compare-sites")
+@gap_flank_option
 @results_option
-def compare_sites(results):
-    """Length, mutation rate, U_T and U_obs per region for both --sites, side by side (after ud uobs for both)."""
+def compare_sites(gap_flank, results):
+    """Length, mutation rate, U_T and U_obs per region for both --sites, side by side (after ud uobs --gap-flank for both)."""
     from estimating_ud.stages import uobs as stage
 
-    click.echo(stage.run_comparison(tables_dir_of(results)))
+    click.echo(stage.run_comparison(tables_dir_of(results), gap_flank))
 
 
 @main.group()

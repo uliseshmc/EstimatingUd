@@ -1055,6 +1055,48 @@ Figures: `results/figures/proportions_by_region_sitesin_trinucmodel.png` and
 Done when: `pytest` passes, both methods run, the comparison is written, and the documents say what
 each one computes.
 
+#### Counted on the gap-flank alignments (2026-12-17)
+
+The constraint is fitted on the alignments of the gap flank since 2026-12-15, and holds
+`intergenic_RNA` since 2026-12-16. This chunk follows since 2026-12-17 (user's go-ahead, after a
+plan and an adversarial review). What is said above is the method of 2026-12-08; this is what
+changed.
+
+- **Which alignments** (point 1). For every region but cds, the filtered alignment of the gap
+  flank, `trinucleotide_filtered_gapflank_<x>bpomitted.fa`, read with the stretches table stage 3
+  writes beside it. The raw fragments of those regions are not opened. cds is unchanged.
+- **What a block is** (point 2). For the non-cds regions a block is a stretch of that table: a run
+  of consecutive kept columns. Stage 3 reads the trinucleotides from the first column of each
+  slice (the columns more than the flank from every gap), not from the first column of the
+  fragment.
+- **The check** (step 3). For the non-cds regions: the stretches are the whole alignment, one
+  after the other; the alignment has the length of its alnstat file; the Human bases of every
+  stretch are the genome at its coordinates. The Chimpanzee and Orangutan rows are not compared
+  here: stage 3 checks that the file is what it kept (`flank_filter.filter_block`). For cds the
+  check is as before, in the three species.
+- **Regions** (decision 17, extended by the user on 2026-12-17). Nine: the eight and
+  `intergenic_RNA`, read on the plus strand as across the whole genome. `k_sites` is taken over
+  the nine. intergenicAR is still not counted.
+- **Positions held twice** (decision 13). Counted twice as before, but the gap-flank alignments of
+  the non-cds regions hold none on chromosomes 1-22 (from the stretches tables): intronsAR is
+  extracted from the merged gene spans since 2026-12-09. So the remark of decision 21 that they
+  raise the lower bound is of the run of 2026-12-08.
+- **The ends of a stretch** (decision 6B, confirmed by the user on 2026-12-17). The window stays
+  inside the stretch, though each stretch now has coordinates and the neighbouring genome base
+  could be read.
+- **A stretch without coordinates** (user's decision, 2026-12-17) stops the chromosome. There is
+  none in the trinucleotide tables of chromosomes 1-22.
+- **Names** (decision 16). The gap-flank label follows `_sitesin_trinucmodel`:
+  `human_triplets_sitesin_trinucmodel_gapflank_6bpomitted/`, the five U_T tables, the three U_obs
+  tables and the comparison. The files without it are of 2026-12-08.
+- **The earlier non-cds path** is removed (user's decision, 2026-12-17): the tables of 2026-12-08
+  cannot be counted again.
+- **The count table** has a column more, `aln_length`: the columns of the alignment the row was
+  counted on. `ud mutability` refuses a table where it is not the alnstat length in the store.
+
+State on 2026-12-17: chromosomes 21 and 22 counted and checked (`docs/todo.md`, "U_T and U_obs
+under the gap-flank filter"); chromosomes 1-22, the U_T tables and U_obs not yet.
+
 ## What changed in the results
 
 - **More positions.** U_T covers every annotated position of a region on chromosomes 1-22,

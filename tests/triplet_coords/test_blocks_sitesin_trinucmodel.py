@@ -33,7 +33,8 @@ GOOD = "ACGTACGTACGT"  # four triplets
 def test_region_vocabulary():
     from estimating_ud import regions
 
-    assert sorted(bk.REGIONS) == sorted(regions.FIGURE_REGIONS)  # the eight regions with a constraint
+    assert sorted(bk.REGIONS) == sorted(regions.CONSTRAINT_REGIONS) and len(bk.REGIONS) == 9  # the regions with a constraint
+    assert bk.REGIONS[0] == "cds" and bk.REGIONS[-1] == "intergenic_RNA"
     assert "intergenicAR" not in bk.REGIONS and "other" not in bk.REGIONS
     assert bk.NAMES == ("Human", "Chimpanzee", "Orangutan")
 
@@ -149,30 +150,31 @@ def test_strand_map_cuts_where_the_strand_changes():
 GENOME = "TTGACCATGCATTGCAAGCTAGGTCCAA"
 
 
-def test_noncds_pieces_of_a_plus_record():
-    # the record holds positions 3-18; a gap of three columns in the Human sequence, and a masked triplet
-    human = "ACCATG" + "---" + "CAT" + "???" + "AAG"  # 3-9, gap, 9-12, masked 12-15, 15-18
-    other = "ACCATG" + "TTT" + "CAT" + "TGC" + "AAG"
-    assert human.replace("-", "").replace("???", "TGC") == GENOME[3:18]
-    blocks = bk.good_triplet_blocks([human, other, other])
-    assert blocks == [(0, 6), (9, 12), (15, 18)]
-    pieces = bk.noncds_pieces(human.encode(), bk.Record("22", 3, 18, 1), blocks)
-    assert [(interval, letters(codes)) for interval, codes in pieces] == [((3, 9), "ACCATG"), ((9, 12), "CAT"), ((15, 18), "AAG")]
-    for interval, codes in pieces:
-        assert letters(codes) == GENOME[interval[0]:interval[1]]
+def stretch_of(strand, start, stop, aln_start=0, fragment="f.fa"):
+    return bk.Stretch(fragment, strand, start, stop, aln_start, aln_start + stop - start)
 
 
-def test_noncds_pieces_of_a_minus_record_are_turned_to_the_plus_strand():
-    written = revcomp(GENOME[3:18])  # as the fragment holds it
-    human = written[:6] + "---" + written[6:]
-    other = written[:6] + "AAA" + written[6:]
-    blocks = bk.good_triplet_blocks([human, other, other])
-    assert blocks == [(0, 6), (9, 18)]
-    pieces = bk.noncds_pieces(human.encode(), bk.Record("22", 3, 18, -1), blocks)
-    # the first six bases written are the last six positions of the record
-    assert [interval for interval, _ in pieces] == [(12, 18), (3, 12)]
-    for interval, codes in pieces:
-        assert letters(codes) == GENOME[interval[0]:interval[1]]
+def test_stretch_pieces_of_a_plus_record():
+    written = tn.encode(GENOME[3:18])
+    stretch = stretch_of(1, 3, 18)
+    bk.check_on_genome(written, stretch, tn.encode(GENOME))
+    pieces = bk.stretch_pieces(written, stretch)
+    assert [(interval, letters(codes)) for interval, codes in pieces] == [((3, 18), GENOME[3:18])]
+
+
+def test_stretch_pieces_of_a_minus_record_are_turned_to_the_plus_strand():
+    # the filtered file holds the record as written: the reverse complement of the genome
+    written = tn.encode(revcomp(GENOME[3:18]))
+    stretch = stretch_of(-1, 3, 18)
+    bk.check_on_genome(written, stretch, tn.encode(GENOME))
+    pieces = bk.stretch_pieces(written, stretch)
+    assert [(interval, letters(codes)) for interval, codes in pieces] == [((3, 18), GENOME[3:18])]
+    # counted as written it would give other trinucleotides: the Oman model tells the two strands apart
+    as_read, as_written = bk.RegionBlocks(), bk.RegionBlocks()
+    as_read.add(pieces)
+    as_written.add([((3, 18), written)])
+    assert as_read.n_triplets == as_written.n_triplets == 13 and not numpy.array_equal(as_read.table, as_written.table)
+    assert tn.table_as_dict(as_read.table)["ACC"] == 1 and "ACC" not in tn.table_as_dict(as_written.table)
 
 
 @pytest.mark.parametrize("record_strand", [1, -1])
@@ -180,15 +182,14 @@ def test_utr_pieces_are_read_in_the_direction_of_their_gene(record_strand):
     # 3-9 belongs to a minus-strand gene, 9-15 to genes of both strands, 15-18 to a plus-strand gene
     strands = bk.StrandMap([B(3, 9, -1), B(9, 15, 0), B(15, 18, 1)])
     written = GENOME[3:18] if record_strand == 1 else revcomp(GENOME[3:18])
-    record = bk.Record("22", 3, 18, record_strand)
-    pieces = bk.noncds_pieces(written.encode(), record, [(0, 15)], strands)
+    pieces = bk.stretch_pieces(tn.encode(written), stretch_of(record_strand, 3, 18), strands)
     read = {interval: letters(codes) for interval, codes in pieces}
     assert read == {
         (3, 9): revcomp(GENOME[3:9]),  # the direction of the minus-strand gene
         (9, 15): GENOME[9:15],  # strand 0: the plus strand
         (15, 18): GENOME[15:18],
     }
-    # one block of 15 bases became three pieces: 4 + 4 + 1 windows, not 13
+    # one stretch of 15 bases became three pieces: 4 + 4 + 1 windows, not 13
     counts = bk.RegionBlocks()
     counts.add(pieces)
     assert (counts.n_fragments, counts.n_blocks, counts.length, counts.n_triplets) == (1, 3, 15, 9)
@@ -197,12 +198,77 @@ def test_utr_pieces_are_read_in_the_direction_of_their_gene(record_strand):
 def test_a_utr_position_without_a_strand_stops():
     strands = bk.StrandMap([B(3, 9, -1)])
     with pytest.raises(bk.BlocksError, match="position 9 .* lies in no UTR"):
-        bk.noncds_pieces(GENOME[3:18].encode(), bk.Record("22", 3, 18, 1), [(0, 15)], strands)
+        bk.stretch_pieces(tn.encode(GENOME[3:18]), stretch_of(1, 3, 18), strands)
 
 
-def test_a_record_that_is_not_as_long_as_its_name_says_stops():
-    with pytest.raises(bk.BlocksError, match="15 bases is named 3-20"):
-        bk.noncds_pieces(GENOME[3:18].encode(), bk.Record("22", 3, 20, 1), [(0, 15)])
+def test_a_stretch_that_is_not_as_long_as_its_coordinates_say_stops():
+    with pytest.raises(bk.BlocksError, match="15 bases is placed at 3-20"):
+        bk.stretch_pieces(tn.encode(GENOME[3:18]), bk.Stretch("f.fa", 1, 3, 20, 0, 15))
+
+
+def test_check_on_genome_refuses_bases_that_are_not_the_genome():
+    genome = tn.encode(GENOME)
+    # shifted by one position, on either strand
+    with pytest.raises(bk.BlocksError, match=r"are not the genome at 4-19 \(strand 1\): they differ at base 0"):
+        bk.check_on_genome(tn.encode(GENOME[3:18]), stretch_of(1, 4, 19), genome)
+    with pytest.raises(bk.BlocksError, match=r"strand -1"):
+        bk.check_on_genome(tn.encode(revcomp(GENOME[3:18])), stretch_of(-1, 4, 19), genome)
+    # the right place read on the wrong strand
+    with pytest.raises(bk.BlocksError, match="are not the genome"):
+        bk.check_on_genome(tn.encode(GENOME[3:18]), stretch_of(-1, 3, 18), genome)
+    # one base changed, and a stretch that runs off the chromosome
+    changed = GENOME[3:10] + ("A" if GENOME[10] != "A" else "C") + GENOME[11:18]
+    with pytest.raises(bk.BlocksError, match="differ at base 7 of the stretch"):
+        bk.check_on_genome(tn.encode(changed), stretch_of(1, 3, 18), genome)
+    with pytest.raises(bk.BlocksError, match="outside a chromosome of 28 bases"):
+        bk.check_on_genome(tn.encode(GENOME[20:28] + "A"), stretch_of(1, 20, 29), genome)
+
+
+def write_stretches(path, rows, header=bk.STRETCH_COLUMNS):
+    path.write_text("".join(",".join(str(x) for x in row) + "\n" for row in [header, *rows]))
+    return path
+
+
+def test_read_stretches(tmp_path):
+    rows = [("a.fa", 1, 100, 109, 0, 9), ("a.fa", 1, 120, 126, 9, 15), ("b.fa", -1, 40, 43, 15, 18)]
+    path = write_stretches(tmp_path / "s.csv", rows)
+    stretches = bk.read_stretches(path, 18)
+    assert stretches == [bk.Stretch(*row) for row in rows]
+    assert all(isinstance(value, int) for stretch in stretches for value in stretch[1:])
+    assert bk.read_stretches(write_stretches(tmp_path / "empty.csv", []), 0) == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "length", "message"),
+    [
+        # the stretches are not the whole alignment
+        ([("a.fa", 1, 100, 109, 0, 9)], 12, "the stretches hold 9 columns, the filtered alignment holds 12"),
+        ([("a.fa", 1, 100, 109, 0, 9), ("a.fa", 1, 120, 126, 9, 15)], 9, "hold 15 columns, the filtered alignment holds 9"),
+        # they do not follow one another: a hole, an overlap, a table that does not begin at column 0
+        ([("a.fa", 1, 100, 109, 0, 9), ("a.fa", 1, 120, 126, 12, 18)], 18, "line 3: the stretch begins at column 12 .* ends at 9"),
+        ([("a.fa", 1, 100, 109, 0, 9), ("a.fa", 1, 120, 126, 6, 12)], 12, "line 3: the stretch begins at column 6"),
+        ([("a.fa", 1, 100, 109, 3, 12)], 12, "line 2: the stretch begins at column 3"),
+        # not whole trinucleotides, or empty
+        ([("a.fa", 1, 100, 108, 0, 8)], 8, "a stretch of 8 columns is not a whole number of trinucleotides"),
+        ([("a.fa", 1, 100, 100, 0, 0)], 0, "a stretch of 0 columns"),
+        # not as long on the genome as in the alignment
+        ([("a.fa", 1, 100, 110, 0, 9)], 9, "9 columns are placed on the genome at 100-110"),
+        # a Human record that stage 3 could not place: no strand and no coordinates
+        ([("a.fa", "", "", "", 0, 9)], 9, "the stretch of a.fa has no coordinates: its Human record could not be placed"),
+        ([("a.fa", 0, 100, 109, 0, 9)], 9, "the strand of a Human record is 1 or -1, not 0"),
+        ([("a.fa", 1, "x", 109, 0, 9)], 9, "does not hold a strand and five positions"),
+        ([("a.fa", 1, 100, 109, 0)], 9, "5 fields, expected 6"),
+    ],
+)
+def test_read_stretches_refuses_a_table_that_is_not_the_alignment(tmp_path, rows, length, message):
+    with pytest.raises(bk.BlocksError, match=message):
+        bk.read_stretches(write_stretches(tmp_path / "s.csv", rows), length)
+
+
+def test_read_stretches_refuses_another_table(tmp_path):
+    path = write_stretches(tmp_path / "s.csv", [("a.fa", 1, 100, 109, 0, 9)], header=("fragment", "start", "stop"))
+    with pytest.raises(bk.BlocksError, match="expected the columns fragment, strand, genome_start"):
+        bk.read_stretches(path, 9)
 
 
 # ---- cds: the exons of a gene

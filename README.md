@@ -55,18 +55,19 @@ ud constraint                                        # stage 5: ENS, constraint 
 ud quality --help                                    # alignment-quality branch (no longer the neutral reference since 2026-12-15)
 ud constraint --neutral quality                      # stage 5 against the quality-aligned intergenicAR (trinuc); no longer used
 ud mutability                                        # mutation rates, U_T and lengths per region
-ud uobs                                              # U_obs per region and chromosome, and its total
-ud triplets-sitesin-trinucmodel --chrm 22            # trinucleotide counts on the filtered trinucleotide alignments
+ud uobs                                              # U_obs per region and chromosome, and its total (constraint of ud constraint, gap flank of 6)
+ud triplets-sitesin-trinucmodel --chrm 22            # trinucleotide counts on the filtered trinucleotide alignments (gap flank of 6)
 ud mutability --sites sitesin_trinucmodel            # mutation rates, U_T and lengths on those positions only
-ud uobs --sites sitesin_trinucmodel                  # their U_obs
-ud compare-sites                                     # the two U_T side by side
+ud uobs --sites sitesin_trinucmodel                  # their U_obs: constraint and U_T of the same alignments
+ud compare-sites                                     # the two U_T side by side (after both ud uobs)
 ```
 
 U_T is computed in two ways. `ud mutability` and `ud uobs` without `--sites` count every annotated
 position of a region on the Human genome (tables ending in `_UTwholegenome`). With `--sites
 sitesin_trinucmodel` they count only the positions in the filtered trinucleotide alignments, the
-ones the constraint is estimated on (tables ending in `_sitesin_trinucmodel`). The first is an
-upper bound for U_T and the second a lower bound; `docs/pipeline_constraint_estimates.md` says why.
+ones the constraint is estimated on (tables ending in `_sitesin_trinucmodel_gapflank_6bpomitted`).
+The first is an upper bound for U_T and the second a lower bound;
+`docs/pipeline_constraint_estimates.md` says why. Both hold the nine regions that have a constraint.
 
 Then run notebooks 02, 04 and 05 for the figures, and the `_sitesin_trinucmodel` copies of 04 and
 05 for the second U_T; they compute nothing.
@@ -76,5 +77,5 @@ repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. The full order, from dow
 Ud, is in `docs/pipeline_downloaddata.md`, `docs/pipeline_filtering.md` and
 `docs/pipeline_constraint_estimates.md`. The alignment-quality side branch (`ud quality`) is
 described in `docs/pipeline_qualityaligned.md`. Since 2026-12-15 its fit is no longer to be the
-neutral reference of the constraint; `ud uobs` still reads it until the code is changed
-(`docs/todo.md`).
+neutral reference of the constraint, and since 2026-12-17 `ud uobs` no longer reads it: it reads
+the trinucleotide table of `ud constraint`.
