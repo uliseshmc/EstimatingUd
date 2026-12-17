@@ -37,11 +37,17 @@ import pickle
 import re
 from pathlib import Path
 
-import cogent3
-import numpy as np
 import pandas as pd
 from cogent3.maths.matrix_exponential_integration import expected_number_subs
 
+# the ENS of a fit and the constraint are in estimating_ud.ens; the names stay importable from here
+from estimating_ud.ens import (  # noqa: F401
+    STOP_CODON_PSEUDOCOUNT,
+    calculate_constraint,
+    human_edge,
+    region_ens,
+    trinuc_alphabet,
+)
 from estimating_ud.regions import (
     AUTOSOMES,
     CHROMOSOMES_NO_Y,
@@ -58,7 +64,6 @@ from estimating_ud.regions import (
     quality_pickle,
 )
 
-STOP_CODON_PSEUDOCOUNT = 1e-12
 NEUTRALS = ("main", "quality")
 QUALITY_SUBMODEL = "trinuc"  # the only model the sp_score-filtered intergenicAR alignment is fitted with
 
@@ -114,41 +119,9 @@ def get_aln_length(data_root: Path, region: str, chrm: str, submodel: str, flank
     return parse_alignment_length(alnstat_path(data_root, region, chrm, submodel, flank).read_text().strip())
 
 
-def trinuc_alphabet():
-    """All 64 trinucleotides, in cogent3 order; used to pad the stop codons into cds motif probs."""
-    return cogent3.get_moltype("dna").alphabet.get_kmer_alphabet(3)
-
-
 def load_fit(data_root: Path, region: str, chrm: str, submodel: str, flank: int | None = None):
     with open(fit_pickle(data_root, region, chrm, submodel, flank), "rb") as infile:
         return pickle.load(infile)
-
-
-def human_edge(result):
-    """(motif probabilities, uncalibrated Human-edge rate matrix) of a fitted model result."""
-    mprobs = result.lf.get_param_value("mprobs")
-    Q = result.lf.get_rate_matrix_for_edge("Human", calibrated=False)
-    return mprobs, Q
-
-
-def region_ens(result, region: str, submodel: str, Q_igar, alphabet):
-    """ENS under the region's own Q and under the intergenicAR Q."""
-    mprobs, Q = human_edge(result)
-    ENS = expected_number_subs(mprobs, Q, t=1.0)
-
-    if submodel == "trinuc" and region == "cds":
-        # Trinucleotide cds models have no stop-codon states, but the IGAR matrix does:
-        # pad the three stop codons in with a negligible probability.
-        probs = result.lf.get_motif_probs().to_dict()
-        freqs = np.array([probs.get(m, STOP_CODON_PSEUDOCOUNT) / (1 + 3 * STOP_CODON_PSEUDOCOUNT) for m in alphabet])
-        ENS_igar = expected_number_subs(freqs, Q_igar, t=1.0)
-    else:
-        ENS_igar = expected_number_subs(mprobs, Q_igar, t=1.0)
-    return ENS, ENS_igar
-
-
-def calculate_constraint(ENS, ENS_neutral):
-    return (ENS_neutral - ENS) / ENS_neutral
 
 
 def neutral_edge(

@@ -1,4 +1,4 @@
-"""Every CpG of the installed GRCh38 genome with its genomic region and its sperm methylation (docs/methylation_data.md).
+"""Every CpG of the installed GRCh38 genome with its genomic region and its sperm methylation (docs/deSenaMethylation/methylation_data.md).
 
 One row per CpG of chromosomes 1-22, X and Y: every ``C`` followed by ``G`` on the plus strand of the
 Human genome of ``<data root>/install``, read as ``ud methylation-liftover`` reads it (soft-masked
@@ -33,7 +33,7 @@ import numpy
 import pandas
 
 from estimating_ud import regions, triplet_coords
-from estimating_ud.stages import methylation_liftover
+from estimating_ud.deSenaMethylation import methylation_liftover
 
 VALUE_COLUMNS = methylation_liftover.VALUE_COLUMNS  # samples_with_reads, min_reads, reads, methylation
 COUNT_COLUMNS = VALUE_COLUMNS[:-1]  # whole numbers; empty where the table does not list the CpG

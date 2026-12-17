@@ -5,13 +5,13 @@ downloaded on 2026-12-17 through the UCSC Genome Browser REST API. They are mean
 methylated class for the germline methylation annotation of the pipeline's regions. This document
 records where the files came from, what they are, how MethBase2 calls a region hypomethylated, and
 what was checked. The sperm data of GEO series GSE222340 is another data set, described in
-`docs/methylation_data.md`.
+`docs/deSenaMethylation/methylation_data.md`.
 
 ## Where it is
 
 ```
-$DATA_HUMCHIMPORANGOR114/methylation_coordinates_UCSC/methbase2_hg38/             136 MB  one file per methylome
-$DATA_HUMCHIMPORANGOR114/methylation_coordinates_UCSC/allsamples_union.hmr.bed    2.9 MB  their union (below)
+$DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC/methbase2_hg38/             136 MB  one file per methylome
+$DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC/allsamples_union.hmr.bed    2.9 MB  their union (below)
 ```
 
 | In `methbase2_hg38/` | What |
@@ -128,7 +128,7 @@ methylome outside the range of point 6, and any table of sample metadata. The hu
 SRA study, and the only description of a sample is the labels of its track (`selection.tsv`).
 
 This is not the rule of the pipeline's own low-methylation table
-(`CpGs_lowmethylation_<samples>_windows.csv`, `docs/methylation_data.md`): that one joins 1 kb
+(`CpGs_lowmethylation_<samples>_windows.csv`, `docs/deSenaMethylation/methylation_data.md`): that one joins 1 kb
 windows whose methylated reads over reads is below 0.5, on the pooled samples of GSE222340.
 
 ## How it was downloaded

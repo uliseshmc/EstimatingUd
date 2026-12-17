@@ -26,7 +26,7 @@ def test_reimport_does_not_raise():
 
 
 def test_stage5_alphabet_matches_model_motifs():
-    from estimating_ud.stages.constraint import trinuc_alphabet
+    from estimating_ud.by_chromosome.constraint import trinuc_alphabet
 
     alphabet = list(trinuc_alphabet())
     assert len(alphabet) == 64

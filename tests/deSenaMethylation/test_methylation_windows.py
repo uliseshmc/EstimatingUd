@@ -11,7 +11,7 @@ from click.testing import CliRunner
 
 from estimating_ud import regions
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_windows as mw
+from estimating_ud.deSenaMethylation import methylation_windows as mw
 
 WINDOW = 100
 

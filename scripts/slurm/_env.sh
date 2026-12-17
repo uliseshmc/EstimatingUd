@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sourced by every SLURM wrapper in this folder after the #SBATCH header.
+# Sourced by every SLURM wrapper in this folder and in by_chromosome/ after the #SBATCH header.
 # Activates the single project environment (Udenv), moves to the submission
 # directory (the repo root), and maps the array task ID to a chromosome.
 set -euo pipefail
@@ -27,7 +27,7 @@ if (( TASK_ID < 1 || TASK_ID > ${#CHROMOSOMES[@]} )); then
 fi
 CHROMOSOME="${CHROMOSOMES[$((TASK_ID - 1))]}"
 # Optional region selection for the stage wrappers (03, 04), e.g.
-#     REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/04_fit.sh
+#     REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh
 # Unset or empty means every region of the stage. Use as ${REGION_ARGS[@]+"${REGION_ARGS[@]}"}.
 REGION_ARGS=()
 for region in ${REGIONS:-}; do
@@ -35,7 +35,7 @@ for region in ${REGIONS:-}; do
 done
 # Optional gap flank of stage 3 for the wrappers 03, 04 and 05 (alignment columns removed on each
 # side of every gap of a non-cds fragment), e.g.
-#     GAP_FLANK=10 scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+#     GAP_FLANK=10 scripts/submit.sh scripts/slurm/by_chromosome/03_filter_noncds.sh
 # Unset or empty means the default of ud (6). Use the same value for the three wrappers: it names
 # the files each one reads and writes. Use as ${GAP_FLANK_ARGS[@]+"${GAP_FLANK_ARGS[@]}"}.
 GAP_FLANK_ARGS=()

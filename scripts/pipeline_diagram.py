@@ -1,4 +1,4 @@
-"""Draw ``docs/pipeline_diagram.png``: the flow of the pipeline from the alignments to U_obs.
+"""Draw ``docs/by_chromosome/pipeline_diagram.png``: the flow of the pipeline from the alignments to U_obs.
 
     python scripts/pipeline_diagram.py [output.png]
 
@@ -337,12 +337,12 @@ def draw(out: Path) -> None:
                           "(its stage 4 fit, same filter) applied to the region’s own sequence composition.",
                           r"=constraint = (ENS$_{neutral}$ − ENS$_{region}$) / ENS$_{neutral}$",
                           "Also the mean ± SEM of the constraint over chromosomes 1–22, a negative value counted as 0."],
-                         ["results/tables/{singlent,trinuc}_{ENS,constraint,constraint_mean_sem}_gapflank_6bpomitted.csv"])
+                         ["results/tables/by_chromosome/{singlent,trinuc}_{ENS,constraint,constraint_mean_sem}_gapflank_6bpomitted.csv"])
     d.arrow([(500.0, b_fit.bottom), (500.0, b_constraint.top)])
     b_nb02 = d.box("notebook", in_left + 375.0, b_constraint.bottom + ARROW_GAP, left_width - 375.0,
                    "Notebook 02 · constraint per region",
                    ["Plots the mean ± SEM of the constraint of the nine regions, for both models."],
-                   ["results/figures/constraint_by_region_gapflank_6bpomitted.png"])
+                   ["results/figures/by_chromosome/constraint_by_region_gapflank_6bpomitted.png"])
     d.arrow([(b_nb02.cx, b_constraint.bottom), (b_nb02.cx, b_nb02.top)])
 
     # 3b. mutation supply
@@ -375,7 +375,7 @@ def draw(out: Path) -> None:
                           "generation.",
                           r"$U_{T,r}$ = 2 × (rate summed over the positions of region $r$), chromosomes 1–22.",
                           "Run once for each count (--sites wholegenome, --sites sitesin_trinucmodel)."],
-                         ["results/tables/*_UTwholegenome.csv", "results/tables/*_sitesin_trinucmodel_gapflank_6bpomitted.csv"])
+                         ["results/tables/by_chromosome/*_UTwholegenome.csv", "results/tables/by_chromosome/*_sitesin_trinucmodel_gapflank_6bpomitted.csv"])
     d.arrow([(b_sites.cx, b_sites.bottom), (b_sites.cx, b_mutability.top)])
     d.arrow([(b_whole.cx, b_whole.bottom), (b_whole.cx, b_mutability.top)])
     b_nb04 = d.box("notebook", c2_left + 190.0, b_mutability.bottom + ARROW_GAP, c2_width - 190.0,
@@ -395,7 +395,7 @@ def draw(out: Path) -> None:
                     r"chromosomes $c$ = 1–22)",
                     "Uses the constraint of the trinucleotide model; intergenicAR adds nothing because it is the neutral "
                     "reference. Run once for each $U_T$ (--sites)."],
-                   ["results/tables/Uobs_*_UTwholegenome_gapflank_6bpomitted.csv  ·  "
+                   ["results/tables/by_chromosome/Uobs_*_UTwholegenome_gapflank_6bpomitted.csv  ·  "
                     "Uobs_*_sitesin_trinucmodel_gapflank_6bpomitted.csv"])
     from_constraint = in_left + 180.0
     from_mutability = c2_left + 90.0
@@ -409,10 +409,10 @@ def draw(out: Path) -> None:
                "measured on are counted."], [])
     compare = (345.0, "ud compare-sites",
                ["Sets the two methods side by side: positions, mutation rate, $U_T$ and $U_{obs}$ of each region."],
-               ["results/tables/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv"])
+               ["results/tables/by_chromosome/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv"])
     nb05 = (full - 820.0 - 345.0 - 2 * 40.0, "Notebook 05 and its _sitesin_trinucmodel copy",
             ["Plot the share of each region in the positions, in $U_T$ and in $U_{obs}$."],
-            ["proportions_by_region_*.png and mutrate_by_region_*.png in results/figures/"])
+            ["proportions_by_region_*.png and mutrate_by_region_*.png in results/figures/by_chromosome/"])
     height = row_height(result, compare, nb05)
     y = b_uobs.bottom + ARROW_GAP
     b_result = d.box("result", in_left, y, *result, height=height)
@@ -431,11 +431,11 @@ def draw(out: Path) -> None:
                ["Asked whether poorly aligned stretches inflate the neutral reference: raw intergenicAR fragments are "
                 "cut into 60-column windows, windows with a low sum-of-pairs alignment score are discarded and the "
                 "trinucleotide model is refitted. The gap flank of stage 3 took its place."],
-               ["docs/pipeline_qualityaligned.md"])
+               ["docs/by_chromosome/pipeline_qualityaligned.md"])
     others = (half, "Other commands · ud regions-bed · ud methylation-*",
               ["Where the regions lie on the genome, as BED files, and the sperm CpG methylation of the genome per "
                "site and per window. Neither enters $U_{obs}$."],
-              ["docs/methylation_data.md"])
+              ["docs/deSenaMethylation/methylation_data.md"])
     height = row_height(quality, others)
     d.box("aside", left, y, *quality, height=height)
     d.box("aside", left + half + 24.0, y, *others, height=height)
@@ -444,6 +444,6 @@ def draw(out: Path) -> None:
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "docs" / "pipeline_diagram.png"
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "docs" / "by_chromosome" / "pipeline_diagram.png"
     draw(target)
     print(target)

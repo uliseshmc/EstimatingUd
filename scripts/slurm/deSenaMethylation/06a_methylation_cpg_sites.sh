@@ -10,10 +10,10 @@
 #SBATCH --partition=standard
 # Every CpG site of chromosomes 1-22, X and Y in one table per group of samples: all 20 (ab), the ten of
 # time point a and the ten of time point b. Needs the site tables of the 24 chromosomes first:
-#     WINDOWS="1" CPG_WINDOWS_ONLY=1 scripts/submit.sh scripts/slurm/06_methylation_windows.sh --mem=24G
+#     WINDOWS="1" CPG_WINDOWS_ONLY=1 scripts/submit.sh scripts/slurm/deSenaMethylation/06_methylation_windows.sh --mem=24G
 # Submit from the repo root with scripts/submit.sh. Not an array job.
 #
-#     scripts/submit.sh scripts/slurm/06a_methylation_cpg_sites.sh
+#     scripts/submit.sh scripts/slurm/deSenaMethylation/06a_methylation_cpg_sites.sh
 #         $DATA_HUMCHIMPORANGOR114/methylation_coordinates/intermediate_files/methylation_CpGsites_{ab,a,b}_CHM13.csv
 #
 # The three tables took 6 minutes and 4.0 GB (job 25061596, 2026-12-15, which had asked for 4 GB).

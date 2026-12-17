@@ -51,8 +51,8 @@ import numpy as np
 import pandas as pd
 
 from estimating_ud.regions import AUTOSOMES, CONSTRAINT_REGION_LABELS, check_flank, gapflank_label
-from estimating_ud.stages import constraint as constraint_stage
-from estimating_ud.stages import mutability as mutability_stage
+from estimating_ud.by_chromosome import constraint as constraint_stage
+from estimating_ud.by_chromosome import mutability as mutability_stage
 
 SUBMODEL = "trinuc"
 # the neutral reference of the constraint read here: the stage 4 fit of intergenicAR (ud constraint)
@@ -79,7 +79,7 @@ SUMMARY_COLUMNS = [
 # exist only where regions without a constraint are counted too (across the whole genome:
 # intergenicAR and other). On the sites in the trinucleotide model only the regions with a U_T are
 # counted, the share would always be 1, and the columns are left out (decision 20 of
-# docs/human_seqtodo_plan.md).
+# docs/by_chromosome/human_seqtodo_plan.md).
 SHARE_OF_COUNTED_COLUMNS = ["sites_constraint_estimate", "fraction_of_sites_constraint_estimate"]
 
 

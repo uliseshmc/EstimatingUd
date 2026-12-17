@@ -1,4 +1,4 @@
-"""Tests of ``ud triplets-sitesin-trinucmodel`` on a made-up chromosome (docs/human_seqtodo_plan.md, chunk 6).
+"""Tests of ``ud triplets-sitesin-trinucmodel`` on a made-up chromosome (docs/by_chromosome/human_seqtodo_plan.md, chunk 6).
 
 The raw fragments are written here. The filtered alignments the command reads are written by the
 real stages: the cds alignment by stage 1, those of the other regions, with their alnstat files and
@@ -21,8 +21,8 @@ from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import genic_coords as gc
 from estimating_ud import regions
 from estimating_ud import triplet_counts as tn
-from estimating_ud.stages import align_cds, filter_noncds
-from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
+from estimating_ud.by_chromosome import align_cds, filter_noncds
+from estimating_ud.by_chromosome import triplets_sitesin_trinucmodel as stage
 
 CHRM = "22"
 LENGTH = 5000
@@ -682,7 +682,7 @@ def test_the_count_table_says_which_alignments_it_was_counted_on(copy_of):
     """``ud mutability`` refuses a count table when an alignment has been written again since (``aln_length``)."""
     import pandas as pd
 
-    from estimating_ud.stages import mutability
+    from estimating_ud.by_chromosome import mutability
 
     spec = mutability.sites_of("sitesin_trinucmodel", FLANK)
     assert spec.counts_csv(copy_of, CHRM) == count_table(copy_of)

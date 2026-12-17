@@ -9,7 +9,7 @@ from cogent3 import get_app
 
 from estimating_ud import apps
 from estimating_ud.regions import alnstat_path, filtered_fasta, raw_dir, write_alnstat
-from estimating_ud.stages._common import concat_completed, omit_degenerates, open_fasta_store
+from estimating_ud.by_chromosome._common import concat_completed, omit_degenerates, open_fasta_store
 
 # cogent3.maths.util sets numpy.seterr(divide="raise") at import time, while
 # cogent3.evolve.likelihood_tree sets seterr(all="ignore") -- whichever loads last

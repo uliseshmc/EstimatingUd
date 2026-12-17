@@ -1,6 +1,6 @@
 """Mutation rates and U_T of every region, from the trinucleotide counts of its Human sequence.
 
-There are two sets of positions the trinucleotides are counted on (docs/human_seqtodo_plan.md), and
+There are two sets of positions the trinucleotides are counted on (docs/by_chromosome/human_seqtodo_plan.md), and
 every function that reads or names a table is told which one is meant (:func:`sites_of`):
 
 ``wholegenome``          "U_T across the whole genome", label ``_UTwholegenome``. Counted on the
@@ -52,10 +52,13 @@ import functools
 from pathlib import Path
 from typing import Callable, NamedTuple
 
-import numpy as np
 import pandas as pd
 
 from estimating_ud import blocks_sitesin_trinucmodel, oman_model, triplet_coords, triplet_counts
+
+# step 2, from the mutability to the mutation rate and U_T, is in estimating_ud.mutation; the names
+# stay importable from here
+from estimating_ud.mutation import PERSITE_MU, mutation_rates, normalizer_constant  # noqa: F401
 from estimating_ud.regions import (
     AUTOSOMES,
     CONSTRAINT_REGION_LABELS,
@@ -66,7 +69,7 @@ from estimating_ud.regions import (
     human_triplets_sitesin_trinucmodel_csv,
     read_alnstat,
 )
-from estimating_ud.stages.constraint import mean_sem, write_mean_sem
+from estimating_ud.by_chromosome.constraint import mean_sem, write_mean_sem
 
 MOTIF_LENGTH = 3
 # the model whose filtered alignments the sites in the trinucleotide model are the positions of
@@ -174,10 +177,6 @@ def region_labels(sites: str) -> dict[str, str]:
     return {region: CONSTRAINT_REGION_LABELS[region] for region in ut_regions(sites)}
 
 
-# Mean mutation rate per site and generation. Written as the notebooks had it: 1.34 * 10**-8 is
-# 1.3400000000000001e-08 in floating point, one unit in the last place above the literal 1.34e-8.
-PERSITE_MU = 1.34 * 10 ** (-8)
-
 MUTABILITY_COLUMNS = ["Region", "Chromosome", "sitesTimesMutability", "mean_mutability", "numb_motifs", "numb_sites"]
 
 
@@ -280,39 +279,6 @@ def mutability_table(data_root: Path, sites: str, flank: int | None = None, chro
                 }
             )
     return pd.DataFrame(rows, columns=MUTABILITY_COLUMNS)
-
-
-def normalizer_constant(mutability: pd.DataFrame, persite_mu: float = PERSITE_MU) -> float:
-    """The constant ``c`` of ``mutation rate = c x mean_mutability``.
-
-    The mean mutability over all sites of ``mutability`` is the mean of its rows weighted by their
-    length; ``c`` makes the mean mutation rate over those sites equal to ``persite_mu``.
-    """
-    mut_times_length = np.sum(mutability["mean_mutability"] * mutability["numb_sites"])
-    total_numb_sites = mutability["numb_sites"].sum()
-    mean_mutability = mut_times_length / total_numb_sites
-    return persite_mu / mean_mutability
-
-
-def mutation_rates(mutability: pd.DataFrame, persite_mu: float = PERSITE_MU) -> pd.DataFrame:
-    """Step 2: ``mutability`` with the columns ``mean_mutation_rate`` and ``UT`` added, all regions.
-
-    Raises if the mean mutation rate over every counted position is not ``persite_mu``.
-    """
-    table = mutability.copy()
-    constant_mu = normalizer_constant(table, persite_mu)
-    table["mean_mutation_rate"] = table["mean_mutability"] * constant_mu
-    table["UT"] = 2 * table["mean_mutation_rate"] * table["numb_sites"]
-
-    mean_mutrate = sum(table["mean_mutation_rate"] * table["numb_sites"]) / sum(table["numb_sites"])
-    # atol=0: the rates are about 1e-8, the size of the default absolute tolerance of numpy
-    if not np.isclose(mean_mutrate, persite_mu, rtol=1e-12, atol=0):
-        msg = f"the mean mutation rate over every counted position is {mean_mutrate!r}, not {persite_mu!r}"
-        raise ValueError(msg)
-    if not np.isclose(table["UT"].sum(), 2 * persite_mu * table["numb_sites"].sum(), rtol=1e-12, atol=0):
-        msg = "the sum of U_T over every region is not 2 x persite_mu x the number of counted positions"
-        raise ValueError(msg)
-    return table
 
 
 def figure_regions(rates: pd.DataFrame, regions) -> pd.DataFrame:

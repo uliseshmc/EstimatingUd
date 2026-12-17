@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage, from the repo root:  scripts/submit.sh scripts/slurm/04_fit.sh [extra sbatch args]
+# Usage, from the repo root:  scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh [extra sbatch args]
 # Creates logs/ (SLURM opens the --output file before the job script runs, so the
 # directory must exist at submission time), checks the data root is set, then sbatch.
 set -euo pipefail

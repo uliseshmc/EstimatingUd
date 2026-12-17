@@ -1,4 +1,4 @@
-"""Count the trinucleotides of every genomic region on the Human genome (docs/human_seqtodo_plan.md, chunk 4).
+"""Count the trinucleotides of every genomic region on the Human genome (docs/by_chromosome/human_seqtodo_plan.md, chunk 4).
 
 One chromosome is split into blocks per region (:mod:`estimating_ud.triplet_coords`), the
 trinucleotides of every block are counted (:mod:`estimating_ud.triplet_counts`) and the blocks of

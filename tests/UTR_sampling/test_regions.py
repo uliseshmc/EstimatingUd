@@ -21,7 +21,7 @@ def test_genic_regions_are_registered_as_noncds_regions():
 
 def test_intergenic_rna_is_a_region_of_the_constraint_and_of_both_u_t():
     # stages 3 to 5 take it from these lists, and both U_T take the nine of CONSTRAINT_REGION_LABELS
-    # (stages.mutability.Sites.ut_regions, tests/test_summary_tables.py). There is no list of eight any more.
+    # (by_chromosome.mutability.Sites.ut_regions, tests/by_chromosome/test_summary_tables.py). There is no list of eight any more.
     name = "intergenic_RNA"
     assert regions.REGIONS[-1] == regions.NONCDS_REGIONS[-1] == regions.CONSTRAINT_REGIONS[-1] == name
     assert name in regions.COORDINATE_NAMED_REGIONS

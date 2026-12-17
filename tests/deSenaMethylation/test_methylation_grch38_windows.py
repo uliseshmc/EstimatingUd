@@ -6,7 +6,7 @@ from click.testing import CliRunner
 
 from estimating_ud import regions
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_grch38_windows as mgw
+from estimating_ud.deSenaMethylation import methylation_grch38_windows as mgw
 
 NAMES = {"dtype": {"chromosome": str}}  # without it pandas reads 1-22 as numbers
 HEADER = "chromosome,position,region,region_g,in_methylation_table,samples_with_reads,min_reads,reads,methylation"

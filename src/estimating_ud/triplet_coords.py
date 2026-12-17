@@ -1,4 +1,4 @@
-"""Split one Human chromosome into blocks per genomic region (docs/human_seqtodo_plan.md, chunk 1).
+"""Split one Human chromosome into blocks per genomic region (docs/by_chromosome/human_seqtodo_plan.md, chunk 1).
 
 A block is one continuous stretch of the chromosome that belongs to a single region. It is a piece
 of the Human genome itself, not an alignment block: only the gene annotation and the repeat
@@ -6,7 +6,7 @@ annotation of ``<data root>/install`` are used here, and no sequence, alignment 
 read to build the blocks. The trinucleotides of the blocks are counted in a later step.
 
 Each region is the set of positions ``eti alignments`` left unmasked when the region was extracted
-for the constraint (``scripts/download/<region>.sh``, the calls of 2026-12-14):
+for the constraint (``scripts/download/by_chromosome/<region>.sh``, the calls of 2026-12-14):
 
 ==============  ===================================================================================
 cds             ``cds`` of :func:`estimating_ud.genic_coords.build_partition`; repeats are not removed

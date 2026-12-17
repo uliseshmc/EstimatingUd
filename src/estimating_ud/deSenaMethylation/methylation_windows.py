@@ -1,4 +1,4 @@
-"""Weighted average CpG methylation of sperm in genomic windows of one chromosome (docs/methylation_data.md).
+"""Weighted average CpG methylation of sperm in genomic windows of one chromosome (docs/deSenaMethylation/methylation_data.md).
 
 The 20 samples of GEO series GSE222340 are read from
 ``<data root>/methylation_coordinates/GSE222340_RAW.tar`` without
@@ -20,7 +20,7 @@ mean of the 20 samples. (Until 2026-12-09 a ``pooled`` table added the reads of 
 dividing, which weights a sample by its read depth; it is no longer written.)
 
 Windows are ``[k x window, (k + 1) x window)`` on the positions as the files give them. The assembly
-of the files is not the GRCh38 of the alignments (docs/methylation_data.md), and the length of the
+of the files is not the GRCh38 of the alignments (docs/deSenaMethylation/methylation_data.md), and the length of the
 chromosome is taken as the last CpG position of any sample plus one, so the last window is partial.
 
 Three tables are written to ``<data root>/methylation_coordinates/intermediate_files/bychromosome/``:

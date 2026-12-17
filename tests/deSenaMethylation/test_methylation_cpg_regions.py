@@ -7,7 +7,7 @@ from click.testing import CliRunner
 
 from estimating_ud import regions, triplet_coords
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_cpg_regions as mcr
+from estimating_ud.deSenaMethylation import methylation_cpg_regions as mcr
 from estimating_ud.triplet_coords import Block
 
 NAMES = {"dtype": {"chromosome": str}}  # without it pandas reads 1-22 as numbers

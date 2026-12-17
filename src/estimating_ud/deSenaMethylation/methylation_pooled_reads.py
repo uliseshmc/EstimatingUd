@@ -1,4 +1,4 @@
-"""Methylated reads and reads of every CpG site on GRCh38, added over the samples of a group (docs/methylation_data.md).
+"""Methylated reads and reads of every CpG site on GRCh38, added over the samples of a group (docs/deSenaMethylation/methylation_data.md).
 
 The site tables hold, for a group of samples, the mean of the samples' methylation levels and
 their reads added up; the methylated reads are in no table. Here they are recovered from the sample
@@ -30,7 +30,7 @@ import numpy
 import pandas
 
 from estimating_ud import regions
-from estimating_ud.stages import methylation_windows
+from estimating_ud.deSenaMethylation import methylation_windows
 
 COLUMNS = ("chromosome", "position", "methylated_reads", "reads")
 SITE_DTYPES = {"chromosome": "str", "position": "int64", "chm13_chromosome": "str", "chm13_position": "int64", "reads": "int64"}

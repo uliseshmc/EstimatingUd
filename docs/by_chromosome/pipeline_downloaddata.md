@@ -55,11 +55,11 @@ If a previous installation fails you can use `-f` to force the installation. `et
 
 # Sampling the genomic regions
 
-Each region below has a SLURM array wrapper in `scripts/download/` (one task per
+Each region below has a SLURM array wrapper in `scripts/download/by_chromosome/` (one task per
 chromosome, 1-22, X, Y). Submit them from the repo root:
 
 ```
-scripts/submit.sh scripts/download/cds.sh
+scripts/submit.sh scripts/download/by_chromosome/cds.sh
 ```
 
 The wrappers activate `Udenv`, read `$DATA_HUMCHIMPORANGOR114`, and after each
@@ -126,8 +126,8 @@ masked. The mask list `exons_allAR_1column.txt` is `mrna` followed by `cds_allAR
 eti alignments -i install -od introns/alldata_chrm$chr --align_name "10_primates.epo" --ref human --mask exons_allAR_1column.txt --ref_coords genic_coordinates/chrom${chr}_genes_merged.tsv
 ```
 
-The wrappers are `scripts/download/utr5.sh`, `utr3.sh` and `introns.sh`. They refuse to write into
-a folder that already holds fragments; `REPLACE_EXISTING=1 scripts/submit.sh scripts/download/introns.sh`
+The wrappers are `scripts/download/by_chromosome/utr5.sh`, `utr3.sh` and `introns.sh`. They refuse to write into
+a folder that already holds fragments; `REPLACE_EXISTING=1 scripts/submit.sh scripts/download/by_chromosome/introns.sh`
 deletes the folder first. Until 2026-11 `introns/alldata_chrm<chr>` held one fragment per gene with
 only coding sequence and repeats masked; those folders must be replaced before filtering.
 
@@ -244,7 +244,7 @@ Y_RNA
   2026-12-14), so an RNA gene inside a protein-coding gene remains intron sequence, and the two
   ancestral-repeat regions keep the RNA sequence that lies in a focal repeat.
 
-The four wrappers are `scripts/download/intergenicAR.sh`, `proximal5IG.sh`, `proximal3IG.sh` and
+The four wrappers are `scripts/download/by_chromosome/intergenicAR.sh`, `proximal5IG.sh`, `proximal3IG.sh` and
 `distalIG.sh`. Like the UTR and intron wrappers, they refuse to write into a folder that already holds
 fragments; submitting with `REPLACE_EXISTING=1` makes `eti` delete the folder first. After new
 coordinate tables are written, all four classes have to be extracted again for the alignments to
@@ -352,7 +352,7 @@ is masked from its own repeat annotation, as for utr5 and utr3:
 eti alignments -i install -od intergenic_RNA/alldata_chrm${chr} --align_name "10_primates.epo" --ref human --mask allAR_1column.txt --ref_coords rna_coordinates/chrom${chr}_intergenic_RNA.tsv
 ```
 
-The wrapper is `scripts/download/intergenic_RNA.sh` (`--mem=16gb`, 12 h; with that memory Puma
+The wrapper is `scripts/download/by_chromosome/intergenic_RNA.sh` (`--mem=16gb`, 12 h; with that memory Puma
 allocates 4 CPUs and 20 GB to a task). Chromosome 22 was extracted on 2026-12-14 (job 25047873):
 8,038,304 bp of table in 869 rows took 32 min 25 s with 6.9 GB at the peak, about 15 Mb of table
 per hour, which gives about 4.7 h for the largest table (the distalIG tasks: about 14 Mb per hour,

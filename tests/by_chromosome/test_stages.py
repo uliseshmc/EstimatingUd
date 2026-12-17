@@ -9,11 +9,20 @@ from cogent3 import load_aligned_seqs
 
 from estimating_ud import blocks_sitesin_trinucmodel as bk
 from estimating_ud import regions
-from estimating_ud.stages import align_cds, constraint, filter_noncds, fit, quality
+from estimating_ud.by_chromosome import align_cds, constraint, filter_noncds, fit, quality
 
 
 def alnstat(path):
     return constraint.parse_alignment_length(path.read_text())
+
+
+# The fits of the synthetic data root, as the code of 2026-12-17 gives them. The optimiser does not
+# land on the same digits twice (two runs of that day differed by 0.009 in a log-likelihood, 3e-5 of
+# an ENS and 3e-5 in a constraint), so the values are held within a tolerance many times that: a
+# change of model, of parameter rules or of rate matrix moves them much further.
+LNL_TOLERANCE = 0.2
+ENS_TOLERANCE = 2e-3  # relative
+CONSTRAINT_TOLERANCE = 2e-3
 
 
 @pytest.mark.parametrize("submodel", ["singlent", "trinuc"])
@@ -189,24 +198,33 @@ def test_fit_and_constraint_singlent(data_root):
     pickles = fit.run("22", "singlent", data_root, regions=("intergenicAR", "distalIG", "cds"))
     # the non-cds fits carry the gap flank of their alignment; cds has none
     assert [p.name for p in pickles] == ["singlent_lh_gapflank_6bpomitted.pickle"] * 2 + ["singlent_lh.pickle"]
-    for p in pickles:
+    for p, lnl in zip(pickles, (-976.0323, -996.1914, -457.3562), strict=True):
         with open(p, "rb") as f:
             result = pickle.load(f)
         assert result.lf.get_rate_matrix_for_edge("Human", calibrated=False).shape == (4, 4)
+        assert result.lnL == pytest.approx(lnl, abs=LNL_TOLERANCE)
 
     ens, cons = constraint.compute(data_root, "singlent", chromosomes=("22",), regions=("distalIG", "cds"))
     assert list(ens["Region"]) == ["IGAR", "distalIG", "distalIG", "cds", "cds"]
     assert list(cons["Region"]) == ["distalIG", "cds"]
     assert cons["Constraint"].notna().all()
+    assert list(ens["ENS"]) == pytest.approx([0.00893322, 0.01072938, 0.00881747, 0.01650928, 0.00954811], rel=ENS_TOLERANCE)
+    assert list(cons["Constraint"]) == pytest.approx([-0.216832, -0.729062], abs=CONSTRAINT_TOLERANCE)
 
 
 def test_fit_trinuc_cds_pads_stop_codons(data_root, trinuc_noncds_fits):
     # the intergenicAR fit comes from the trinuc_noncds_fits fixture
     align_cds.run("22", "trinuc", data_root)
-    fit.run("22", "trinuc", data_root, regions=("cds",))
+    (cds_fit,) = fit.run("22", "trinuc", data_root, regions=("cds",))
+    for p, lnl in zip([*trinuc_noncds_fits, cds_fit], (-942.2266, -953.9555, -423.3459), strict=True):
+        with open(p, "rb") as f:
+            assert pickle.load(f).lnL == pytest.approx(lnl, abs=LNL_TOLERANCE)
     ens, cons = constraint.compute(data_root, "trinuc", chromosomes=("22",), regions=("cds",))
     assert ens.shape == (3, 5)
     assert cons.shape == (1, 3)
+    # the neutral ENS, the cds ENS under its own matrix, and under the neutral one with the stop codons padded in
+    assert list(ens["ENS"]) == pytest.approx([0.02669938, 0.04940177, 0.02850523], rel=ENS_TOLERANCE)
+    assert cons["Constraint"].item() == pytest.approx(-0.733077, abs=CONSTRAINT_TOLERANCE)
 
 
 def test_quality_branch_ens(data_root, quality_fit, tmp_path):

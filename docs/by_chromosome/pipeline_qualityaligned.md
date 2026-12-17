@@ -7,7 +7,7 @@ as it is: `ud constraint --neutral quality` still exists, and `ud uobs` still re
 it is changed (`docs/todo.md`, first entry of "Analysis decisions still open"). The branch is left
 in place and not used (user's decision, 2026-12-15).
 
-What replaced it, also on 2026-12-15, is the gap flank of stage 3 (`docs/pipeline_filtering.md`):
+What replaced it, also on 2026-12-15, is the gap flank of stage 3 (`docs/by_chromosome/pipeline_filtering.md`):
 every non-cds region, intergenicAR included, loses the 6 columns on each side of every gap, so the
 neutral reference and the other regions go through the same filter. Three things below changed with
 it and are not rewritten:
@@ -23,11 +23,11 @@ it and are not rewritten:
 - The steps of this branch (`masked-databank`, `filter-spscore`, `fit-spscore`, `ens-spscore`) do not
   use the gap flank.
 
-These instructions assume `docs/pipeline_downloaddata.md` is finished (`Udenv` active,
+These instructions assume `docs/by_chromosome/pipeline_downloaddata.md` is finished (`Udenv` active,
 `DATA_HUMCHIMPORANGOR114` set, raw `eti` output under `<region>/alldata_chrm<chr>/`). The
 branch does not depend on stages 1 to 5; it reads the raw intergenicAR fragments directly.
 
-The main pipeline (`docs/pipeline_filtering.md`) removes masked and gapped columns but keeps
+The main pipeline (`docs/by_chromosome/pipeline_filtering.md`) removes masked and gapped columns but keeps
 every remaining column whatever the local alignment quality. Mis-aligned stretches look like
 excess divergence and inflate the neutral rate matrix that every constraint is measured
 against. This branch keeps only the windows of intergenicAR whose sum-of-pairs score beats a
@@ -36,7 +36,7 @@ stage 4 intergenicAR fit. `ud constraint` reads its output only when asked to:
 `ud constraint --neutral quality` (step 5 below) uses the fit as the neutral reference, and U_obs
 (`ud uobs`) is built on that constraint.
 
-Three `ud quality` commands, implemented in `src/estimating_ud/stages/quality.py`, run in
+Three `ud quality` commands, implemented in `src/estimating_ud/by_chromosome/quality.py`, run in
 order per chromosome; a fourth summarises the fits of every chromosome in one table. A
 fifth, `masked-concat`, is a side product described at the end.
 
@@ -116,7 +116,7 @@ ud quality fit-spscore --chrm $chr --window 60 --threshold 0.5
 ```
 
 `--window` and `--threshold` only select the input file from step 2. The fit is the stage 4
-non-cds fit (`stages.fit.trinuc_model_noncds`): `GT_CpG_ss` with every parameter independent
+non-cds fit (`fitting.trinuc_model_noncds`): `GT_CpG_ss` with every parameter independent
 across edges, `omega` fixed at 1 and motif probabilities not optimised, so the result is
 directly comparable with `intergenicAR/chrm<chr>/sm_output/trinucleotide_lh.pickle`. The
 result is pickled to
@@ -135,11 +135,11 @@ ud quality ens-spscore --window 60 --threshold 0.5
 ```
 
 Runs once, not per chromosome. For chromosomes 1-22 and X it loads the step 3 pickle and,
-with the helpers stage 5 uses (`stages.constraint.human_edge`, cogent3's
+with the helpers stage 5 uses (`ens.human_edge`, cogent3's
 `expected_number_subs` at `t=1`), writes the Human-edge ENS to
 
 ```
-results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv
+results/tables/by_chromosome/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv
 ```
 
 with the stage 5 ENS columns (`Region` is `IGAR`, `Chromosome` is text) plus `window` and
@@ -149,7 +149,7 @@ never included because no fragment of it keeps a window (see SLURM below). Stage
 read this table.
 
 `notebooks/exploratory/ens_quality_aligned.ipynb` merges it with the `IGAR` rows of
-`results/tables/trinuc_ENS.csv` (the stage 4 fit of every window, same model), tabulates
+`results/tables/by_chromosome/using_sps_quality/trinuc_ENS.csv` (the stage 4 fit of every window, same model), tabulates
 the per-chromosome ratio of the two ENS values and of the two alignment lengths, and plots
 the mean +/- SEM across chromosomes of both ENS values as two bars
 (`results/figures/ens_igar_quality_vs_all_window<W>_qualitythreshold<T>.png`). The
@@ -191,7 +191,7 @@ it holds the ENS of intergenicAR under its own motif frequencies, which no const
 quality-aligned alignment is fitted with the trinucleotide model only, so `--submodel singlent` is
 refused (`docs/todo.md`).
 
-It writes three tables to `results/tables` (or `--results-dir`); `<tag>` is
+It writes three tables to `results/tables/by_chromosome` (or `tables/by_chromosome` of `--results-dir`); `<tag>` is
 `qualityneutral_window<W>_qualitythreshold<T>`. The main tables are not touched.
 
 | Table | Layout |
@@ -201,15 +201,15 @@ It writes three tables to `results/tables` (or `--results-dir`); `<tag>` is
 | `trinuc_constraint_mean_sem_<tag>.csv` | as `trinuc_constraint_mean_sem.csv`: chromosomes 1-22, a negative constraint counted as 0 |
 
 `ud uobs` multiplies the constraint table by the U_T of `ud mutability`
-(`docs/pipeline_constraint_estimates.md`); notebook 02 plots the mean/SEM table.
+(`docs/by_chromosome/pipeline_constraint_estimates.md`); notebook 02 plots the mean/SEM table.
 
 The command loads every fit pickle, so run it in a SLURM job, not on a login node:
-`NEUTRAL=quality scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
+`NEUTRAL=quality scripts/submit.sh scripts/slurm/by_chromosome/05_ens_constraint_tables.sh`.
 
 Until 2026-12-08 this step was a stand-alone script, `scripts/uobs_quality_aligned.py`, which also
 computed a U_obs with the earlier U_T tables. On 2026-12-08 (job 24997327) the command and the
 script were run side by side: the three tables above came out byte for byte the same, and the
-script was removed. Its fourth table, `Uobs_<tag>.csv`, is still in `results/tables/` and is
+script was removed. Its fourth table, `Uobs_<tag>.csv`, is in `results/tables/by_chromosome/using_sps_quality/` and is
 written by nothing any more.
 
 Result of the script's run of 2026-12-01 (window 60, threshold 0.5; chromosomes 1-22 and X, the
@@ -236,9 +236,9 @@ One wrapper per step, submitted from the repo root in order, waiting for each ar
 before the next. Chromosome Y keeps no window, so steps 2 and 3 run on tasks 1-23:
 
 ```
-scripts/submit.sh scripts/slurm/q1_masked_databank.sh
-scripts/submit.sh scripts/slurm/q2_filter_spscore.sh --array=1-23
-scripts/submit.sh scripts/slurm/q3_fit_spscore.sh --array=1-23
+scripts/submit.sh scripts/slurm/by_chromosome/q1_masked_databank.sh
+scripts/submit.sh scripts/slurm/by_chromosome/q2_filter_spscore.sh --array=1-23
+scripts/submit.sh scripts/slurm/by_chromosome/q3_fit_spscore.sh --array=1-23
 ```
 
 The wrappers hard-code `--window 60 --threshold 0.5`; edit `q2` and `q3` together when
@@ -248,7 +248,7 @@ changing them. Memory and time requested: 8 GB / 4 h, 4 GB / 4 h and 10 GB / 8 h
 progress and one cogent3 warning per chromosome to the `.err` log (`using slow exponentiator
 because 'eigen failed precision test'`); the fit completes. Logs go to
 `logs/<job name>_<array job>_<task>.out|err`; the `NotCompleted` error described in
-`docs/pipeline_filtering.md` has the same meaning here (no fragment of the chromosome kept
+`docs/by_chromosome/pipeline_filtering.md` has the same meaning here (no fragment of the chromosome kept
 any window).
 
 ## Side product: `masked-concat`

@@ -1,4 +1,4 @@
-"""Stretches of GRCh38 of low and of high sperm methylation, from the window table (docs/methylation_data.md).
+"""Stretches of GRCh38 of low and of high sperm methylation, from the window table (docs/deSenaMethylation/methylation_data.md).
 
 Reads ``CpGs_GRCh38_methylation_<samples>_window<W>.csv`` (``ud methylation-grch38-windows``) and
 its ``methylation_pooled_reads`` column: per window, the methylated reads of every CpG and every

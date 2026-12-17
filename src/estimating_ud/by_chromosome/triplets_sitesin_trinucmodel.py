@@ -1,6 +1,6 @@
 """Count the Human trinucleotides of the positions the trinucleotide model was fitted on.
 
-U_T on the sites in the trinucleotide model (docs/human_seqtodo_plan.md, chunk 6). For one
+U_T on the sites in the trinucleotide model (docs/by_chromosome/human_seqtodo_plan.md, chunk 6). For one
 chromosome and each of the nine regions that have a constraint, the columns of its filtered
 trinucleotide alignment are found on the Human genome as blocks
 (:mod:`estimating_ud.blocks_sitesin_trinucmodel`), and the Human trinucleotides of the blocks are
@@ -63,7 +63,7 @@ from estimating_ud.regions import (
     read_alnstat,
     stretches_csv,
 )
-from estimating_ud.stages._common import open_fasta_store
+from estimating_ud.by_chromosome._common import open_fasta_store
 
 SUBMODEL = "trinuc"
 HEADER = ("Region", "Chromosome", "n_fragments", "n_blocks", "length", "aln_length", "n_triplets", *triplet_counts.TRINUCLEOTIDES)
@@ -158,7 +158,7 @@ def count_noncds(
 def count_cds(chrm: str, data_root: Path, reference: Reference, report) -> bk.RegionBlocks:
     """The blocks of the codon alignment of every gene, checked against the filtered cds alignment and counted."""
     # imported here, and from the stage: it pins the numpy error state progressive_align needs
-    from estimating_ud.stages import align_cds
+    from estimating_ud.by_chromosome import align_cds
 
     region = "cds"
     folder = raw_dir(data_root, region, chrm)

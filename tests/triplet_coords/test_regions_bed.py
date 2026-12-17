@@ -6,9 +6,10 @@ from click.testing import CliRunner
 from estimating_ud import regions
 from estimating_ud import triplet_coords as tc
 from estimating_ud import triplet_counts as tn
-from estimating_ud.stages import human_triplets, regions_bed
+from estimating_ud.by_chromosome import human_triplets
+from estimating_ud.stages import regions_bed
 
-from .test_human_triplets import by_hand, fake_install, made_up_sequence
+from tests.by_chromosome.test_human_triplets import by_hand, fake_install, made_up_sequence
 from .test_triplet_coords import EXPECTED, LENGTH
 
 B = tc.Block

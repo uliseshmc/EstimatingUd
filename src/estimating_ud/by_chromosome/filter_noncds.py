@@ -69,7 +69,7 @@ from estimating_ud.regions import (
     stretches_csv,
     write_alnstat,
 )
-from estimating_ud.stages._common import open_fasta_store
+from estimating_ud.by_chromosome._common import open_fasta_store
 
 HUMAN_NAME = "Human"
 # why a fragment is skipped, and how the report says it. A fragment where one species has no record

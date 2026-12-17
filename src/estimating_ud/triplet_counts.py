@@ -1,4 +1,4 @@
-"""Trinucleotide tables of the blocks of the Human genome (docs/human_seqtodo_plan.md, chunks 3 and 4).
+"""Trinucleotide tables of the blocks of the Human genome (docs/by_chromosome/human_seqtodo_plan.md, chunks 3 and 4).
 
 A block comes from :mod:`estimating_ud.triplet_coords`: one continuous stretch of a chromosome that
 belongs to a single region. Here its sequence is read from the Human genome of the install and its

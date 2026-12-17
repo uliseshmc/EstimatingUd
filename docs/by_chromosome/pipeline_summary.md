@@ -2,11 +2,11 @@
 
 Drafted on 2026-11-23 with an AI assistant from a reading of this repository; check it against the code before citing it.
 Sources read for the first draft: `CLAUDE.md`, `README.md`, `pyproject.toml`, all of `src/estimating_ud/`, the files
-in `docs/`, all wrappers in `scripts/`, the notebooks, and the tables in `results/tables/`. Updated on 2026-12-01
+in `docs/`, all wrappers in `scripts/`, the notebooks, and the tables in `results/tables/by_chromosome/`. Updated on 2026-12-01
 for the classes defined by coordinates, and on 2026-12-17, also with an AI assistant, for the state of that day:
 the gap flank of stage 3, the `intergenic_RNA` region, the constraint measured against the stage 4 `intergenicAR`
 fit, and the two U_T. Sections 3 to 8 describe that state. Every number below is read from the tables in
-`results/tables/`.
+`results/tables/by_chromosome/`.
 
 ## 1. The question in one paragraph
 
@@ -86,7 +86,7 @@ genes with their introns) are masked out of the proximal and distal intergenic r
 constraint is not the constraint of RNA exons. Pseudogenes are masked nowhere, the RNA genes inside protein-coding
 genes stay in `introns`, and `intergenicAR` and `intronsAR` keep the RNA sequence that lies in an ancestral repeat.
 In gaps shorter than 6 kb between two genes there is no distal sequence; the rules are in
-`docs/pipeline_downloaddata.md`.
+`docs/by_chromosome/pipeline_downloaddata.md`.
 
 ## 5. Step by step
 
@@ -98,19 +98,19 @@ them through the `DATA_HUMCHIMPORANGOR114` variable (or the repository's `.env` 
 | --- | --- | --- | --- | --- |
 | Download | `eti download`, `eti install` | Local copy of Ensembl 114 alignment and annotation | `install/` | run by hand |
 | Coordinates | `ud genic-coords`, `ud intergenic-coords`, `ud rna-coords` | UTR, gene-span, intergenic (proximal and distal) and intergenic RNA coordinates | `genic_coordinates/*.tsv`, `intergenic_coordinates/*.tsv`, `rna_coordinates/*.tsv` | run by hand |
-| Region sampling | `eti homologs`, `eti alignments` | One folder of raw fragments per region and chromosome | `<region>/alldata_chrm<chr>/` | `scripts/download/*.sh` (16 GB / 2 days) |
+| Region sampling | `eti homologs`, `eti alignments` | One folder of raw fragments per region and chromosome | `<region>/alldata_chrm<chr>/` | `scripts/download/by_chromosome/*.sh` (16 GB / 2 days) |
 | Stage 1 | `ud align-cds` | Rename species, trim stop codons, codon-align, drop gapped or masked positions | `cds/chrm<chr>/*_filtered.fa` | `01_align_cds.sh` (4 GB / 4 h) |
 | Stage 3 | `ud filter-noncds` | Rename and filter the nine non-cds regions (there is no stage 2): nothing is kept within 6 columns of a gap (`--gap-flank`), and gapped or masked positions are dropped | `<region>/chrm<chr>/*_filtered_gapflank_6bpomitted.fa`, its `_alnstat` and `_stretches` files | `03_filter_noncds.sh` (8 GB / 8 h) |
 | Stage 4 | `ud fit` | Fit the substitution models | `sm_output/*_lh_gapflank_6bpomitted.pickle`; cds `sm_output/*_lh.pickle` | `04_fit.sh` (40 GB / 8 h) |
-| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X; mean and SEM of the constraint over chromosomes 1 to 22, a negative value counted as 0 | `results/tables/*_ENS_gapflank_6bpomitted.csv`, `*_constraint_gapflank_6bpomitted.csv`, `*_constraint_mean_sem_gapflank_6bpomitted.csv` | `05_ens_constraint_tables.sh` (40 GB / 4 h, single job) |
+| Stage 5 | `ud constraint` | ENS and constraint, chromosomes 1 to 22 and X; mean and SEM of the constraint over chromosomes 1 to 22, a negative value counted as 0 | `results/tables/by_chromosome/*_ENS_gapflank_6bpomitted.csv`, `*_constraint_gapflank_6bpomitted.csv`, `*_constraint_mean_sem_gapflank_6bpomitted.csv` | `05_ens_constraint_tables.sh` (40 GB / 4 h, single job) |
 | Stage 5, quality neutral (no longer used since 2026-12-15) | `ud constraint --neutral quality` | The same for the trinucleotide model against the quality-aligned intergenicAR | the three `trinuc_*_qualityneutral_window60_qualitythreshold0.5.csv` | `NEUTRAL=quality` with `05_ens_constraint_tables.sh` |
 | Human trinucleotides | `ud human-triplets` | Trinucleotide counts on the Human genome of eleven regions: the ten of section 4, as their extraction masks them, and `other`, the rest of the genome | `human_triplets/chrm<chr>.csv` | `03c_human_triplets.sh` (10 GB / 30 min) |
-| Mutability | `ud mutability` | Trinucleotide mutability, rescaling, mutation rate, U_T and length per region, chromosomes 1 to 22 | the five `*_UTwholegenome.csv` tables of `stages/mutability.py` | run by hand (seconds) |
+| Mutability | `ud mutability` | Trinucleotide mutability, rescaling, mutation rate, U_T and length per region, chromosomes 1 to 22 | the five `*_UTwholegenome.csv` tables of `by_chromosome/mutability.py` | run by hand (seconds) |
 | U_obs | `ud uobs` | C (trinucleotide model, gap flank of 6, `trinuc_constraint_gapflank_6bpomitted.csv`) times U_T per region and chromosome, summed, nine regions | `Uobs_perregion_perchromosome_UTwholegenome_gapflank_6bpomitted.csv`, `Uobs_perregion_UTwholegenome_gapflank_6bpomitted.csv`, `Uobs_summary_UTwholegenome_gapflank_6bpomitted.csv` | run by hand (seconds) |
 | Trinucleotides on the filtered alignments | `ud triplets-sitesin-trinucmodel` | Trinucleotide counts of the nine regions on the positions of the filtered trinucleotide alignments (gap flank of 6; cds as stage 1 filters it), chromosomes 1 to 22 | `human_triplets_sitesin_trinucmodel_gapflank_6bpomitted/chrm<chr>.csv` | `03d_triplets_sitesin_trinucmodel.sh` (8 GB / 2 h) |
 | Mutability and U_obs on those positions | `ud mutability --sites sitesin_trinucmodel`, `ud uobs --sites sitesin_trinucmodel` | The same calculation on those counts, 1.34e-8 averaged over the nine regions | the eight `*_sitesin_trinucmodel_gapflank_6bpomitted.csv` tables | run by hand (seconds) |
 | Comparison | `ud compare-sites` | Number of sites, mutation rate, U_T and U_obs of the two methods | `UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv` | run by hand (seconds) |
-| Figures | notebooks 02, 04, 05 and the `_sitesin_trinucmodel` copies of 04 and 05 | Plot the tables; nothing is computed | `results/figures/*.png` | notebook |
+| Figures | notebooks 02, 04, 05 and the `_sitesin_trinucmodel` copies of 04 and 05 | Plot the tables; nothing is computed | `results/figures/by_chromosome/*.png` | notebook |
 
 Stages 1, 3 and 4 are run in two versions. The **single-nucleotide** version (`singlent`) treats each base independently
 and fits cogent3's general non-reversible model (`GN`). The **trinucleotide** version (`trinuc`) uses 64 trinucleotide
@@ -119,12 +119,12 @@ omega, the relative rate of amino-acid-changing substitutions (`GNC_CpG_ss`). Bo
 `src/estimating_ud/models.py`. U_obs uses the trinucleotide constraint.
 
 The **gap flank** of stage 3 (since 2026-12-15): in every non-cds fragment the 6 alignment columns on each side of
-every gap are removed before the region is fitted (`docs/pipeline_filtering.md`). `intergenicAR` goes through the
+every gap are removed before the region is fitted (`docs/by_chromosome/pipeline_filtering.md`). `intergenicAR` goes through the
 same filter, so the regions and the neutral reference are treated alike, and the constraint of both models is
 measured against the stage 4 fit of `intergenicAR`. Stages 3 to 5 were run with it on 2026-12-15 and 16. `cds` is
 filtered by stage 1 and has no gap flank.
 
-There is also a **side branch** (`ud quality`, `docs/pipeline_qualityaligned.md`), which is no longer used. It asked
+There is also a **side branch** (`ud quality`, `docs/by_chromosome/pipeline_qualityaligned.md`), which is no longer used. It asked
 whether badly aligned stretches inflate the neutral reference: raw `intergenicAR` fragments are cut into 60-column
 windows, windows with a low sum-of-pairs alignment score are discarded, and the trinucleotide model is refitted. In
 its run of 2026-12-01 the filter kept 99.4% of the intergenicAR alignment and lowered its Human-branch ENS by 1.6%
@@ -132,7 +132,7 @@ on average. From 2026-12-08 to 2026-12-15 that fit was the neutral reference of 
 flank took its place. The code of the branch is left where it is.
 
 The `ud methylation-*` commands and `ud regions-bed` are not part of the U_obs calculation
-(`docs/methylation_data.md`, `CLAUDE.md`).
+(`docs/deSenaMethylation/methylation_data.md`, `CLAUDE.md`).
 
 ## 6. Current output
 
@@ -176,8 +176,8 @@ Both use the same constraint table.
 The tables are `Uobs_perregion_UTwholegenome_gapflank_6bpomitted.csv`,
 `Uobs_perregion_sitesin_trinucmodel_gapflank_6bpomitted.csv`, their two `Uobs_summary_*` tables,
 `trinuc_constraint_mean_sem_gapflank_6bpomitted.csv` and
-`UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv` in `results/tables/`
-(`docs/pipeline_constraint_estimates.md` describes them).
+`UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv` in `results/tables/by_chromosome/`
+(`docs/by_chromosome/pipeline_constraint_estimates.md` describes them).
 
 Earlier runs gave other numbers. They cannot be set beside this pair, because the neutral reference, the filter,
 the regions or the chromosomes differ:
@@ -187,7 +187,7 @@ the regions or the chromosomes differ:
 - **6.32 and 4.98** (2026-12-08): the first pair of bounds. Eight regions, the filter without a gap flank,
   constraint against the quality-aligned `intergenicAR`.
 
-The tables of those runs are in `results/tables/using_sps_quality/`.
+The tables of those runs are in `results/tables/by_chromosome/using_sps_quality/`.
 
 ## 7. What to know before relying on the numbers
 
@@ -234,12 +234,12 @@ labelled "CpG" in both trinucleotide models, which was bound to omega (fixed 202
 
 | Path | Content |
 | --- | --- |
-| `src/estimating_ud/` | The package: `cli.py` (the `ud` command), `stages/` (one module per stage), `genic_coords.py`, `intergenic_coords.py` and `rna_coords.py` (region coordinates), `flank_filter.py` (the gap flank of stage 3), `triplet_coords.py`, `triplet_counts.py` and `blocks_sitesin_trinucmodel.py` (the positions the two U_T count, and their trinucleotides), `oman_model.py` (trinucleotide mutability), `models.py`, `apps.py`, `regions.py` (names and paths), `config.py` (data and results locations) |
-| `scripts/download/`, `scripts/slurm/`, `scripts/submit.sh` | SLURM array wrappers; submit from the repository root, for example `scripts/submit.sh scripts/slurm/04_fit.sh` |
-| `notebooks/` | 02, 04, 05 and the `_sitesin_trinucmodel` copies of 04 and 05 draw the figures from `results/tables/` and compute nothing; 06 plots the methylation tables; `exploratory/` for the alignment-quality work |
-| `results/tables/`, `results/figures/` | Tables written by `ud`, figures drawn by the notebooks. `using_sps_quality/` in each holds what was made before the gap-flank filter |
-| `docs/` | `pipeline_downloaddata.md`, `pipeline_filtering.md`, `pipeline_constraint_estimates.md`, `pipeline_qualityaligned.md`, `human_seqtodo_plan.md` (the plan of the two U_T), `methylation_data.md`, `methylation_sources.md`, `todo.md` |
-| `tests/` | pytest suite on synthetic data; no real alignments needed |
+| `src/estimating_ud/` | The package: `cli.py` (the `ud` command), `by_chromosome/` (one module per stage of the analysis by chromosome), `stages/` (the methylation tables and the BED files of the regions), `fitting.py`, `ens.py` and `mutation.py` (the model fit, the ENS and the mutation rates, which do not depend on the chromosome), `genic_coords.py`, `intergenic_coords.py` and `rna_coords.py` (region coordinates), `flank_filter.py` (the gap flank of stage 3), `triplet_coords.py`, `triplet_counts.py` and `blocks_sitesin_trinucmodel.py` (the positions the two U_T count, and their trinucleotides), `oman_model.py` (trinucleotide mutability), `models.py`, `apps.py`, `regions.py` (names and paths), `config.py` (data and results locations) |
+| `scripts/download/`, `scripts/slurm/`, `scripts/submit.sh` | SLURM array wrappers, those of the analysis by chromosome in `scripts/download/by_chromosome/` and `scripts/slurm/by_chromosome/`; submit from the repository root, for example `scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh` |
+| `notebooks/` | In `by_chromosome/`, 02, 04, 05 and the `_sitesin_trinucmodel` copies of 04 and 05 draw the figures from `results/tables/by_chromosome/` and compute nothing; in `deSenaMethylation/`, 06 plots the methylation tables; `exploratory/` for the alignment-quality work |
+| `results/tables/`, `results/figures/` | Tables written by `ud`, figures drawn by the notebooks. Those of the analysis by chromosome are in `by_chromosome/` in each, where `using_sps_quality/` holds what was made before the gap-flank filter; `methylation_liftover_summary.csv` and the methylation figures are in `deSenaMethylation/` in each |
+| `docs/` | In `by_chromosome/`, this document, `pipeline_downloaddata.md`, `pipeline_filtering.md`, `pipeline_constraint_estimates.md`, `pipeline_qualityaligned.md` and `human_seqtodo_plan.md` (the plan of the two U_T); `deSenaMethylation/methylation_data.md`, `methylation_sources.md`, `todo.md` |
+| `tests/` | pytest suite on synthetic data; no real alignments needed. The tests of the stages are in `by_chromosome/` and `deSenaMethylation/` |
 | `archive/`, `unmantained_code/` | Earlier generations, kept for reference only |
 
 ## 9. Glossary

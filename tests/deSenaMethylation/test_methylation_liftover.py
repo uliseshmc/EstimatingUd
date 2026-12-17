@@ -10,7 +10,7 @@ from click.testing import CliRunner
 
 from estimating_ud import regions
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_liftover as ml
+from estimating_ud.deSenaMethylation import methylation_liftover as ml
 
 # CHM13 (chromosome, position) -> where the made-up lift puts the pair: (sequence, start, end, strand), or a reason
 LIFT = {
@@ -436,7 +436,7 @@ def test_cli_writes_every_file(tmp_path, monkeypatch):
         assert f"{samples}: 5 sites kept on GRCh38, 4 mapped and dropped" in result.output
         assert len(pandas.read_csv(regions.methylation_cpg_sites_grch38(tmp_path, samples))) == 5
         assert len(pandas.read_csv(regions.methylation_liftover_dropped(tmp_path, samples))) == 4
-    assert (tmp_path / "results" / "tables" / "methylation_liftover_summary.csv").is_file()
+    assert (tmp_path / "results" / "tables" / "deSenaMethylation" / "methylation_liftover_summary.csv").is_file()
     assert regions.methylation_liftover_unmapped(tmp_path).is_file()
 
 

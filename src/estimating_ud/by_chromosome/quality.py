@@ -11,7 +11,7 @@ filter_spscore   nonmasked_alldata_chrm<chr> -> quality_aligned_chrm<chr>/
 fit_spscore      GT_CpG_ss fit of that file -> quality_aligned_chrm<chr>/sm_output/
                  trinucleotide_lh_window<W>_qualitythreshold<T>.pickle
 ens_spscore      Human-edge ENS of every fit_spscore pickle, chr 1-22 + X ->
-                 results/tables/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv
+                 results/tables/by_chromosome/trinuc_ENS_spscore_window<W>_qualitythreshold<T>.csv
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ from cogent3 import get_app, load_aligned_seqs
 from cogent3.maths.matrix_exponential_integration import expected_number_subs
 
 from estimating_ud import apps
+from estimating_ud.ens import human_edge
+from estimating_ud.fitting import trinuc_model_noncds
 from estimating_ud.regions import (
     CHROMOSOMES_NO_Y,
     MASKED_REGIONS,
@@ -37,9 +39,7 @@ from estimating_ud.regions import (
     raw_dir,
     region_dir,
 )
-from estimating_ud.stages._common import concat_completed, open_fasta_store
-from estimating_ud.stages.constraint import human_edge
-from estimating_ud.stages.fit import trinuc_model_noncds
+from estimating_ud.by_chromosome._common import concat_completed, open_fasta_store
 
 GAP_ALLOWED_FRAC = 0.90
 ENS_COLUMNS = ["Region", "Chromosome", "window", "threshold", "ENS", "aln_length"]

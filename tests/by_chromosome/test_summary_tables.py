@@ -12,7 +12,7 @@ from click.testing import CliRunner
 
 from estimating_ud import blocks_sitesin_trinucmodel, cli, oman_model, regions, triplet_coords, triplet_counts
 from estimating_ud.cli import main
-from estimating_ud.stages import constraint, mutability, uobs
+from estimating_ud.by_chromosome import constraint, mutability, uobs
 
 TRINUCLEOTIDES = list(triplet_counts.TRINUCLEOTIDES)
 ALL_REGIONS = list(triplet_coords.REGIONS)
@@ -23,6 +23,11 @@ SM_REGIONS = list(blocks_sitesin_trinucmodel.REGIONS)
 # the gap flank of stage 3: it names the constraint table ud uobs reads and the tables it writes
 FLANK = regions.GAP_FLANK
 FLANK_LABEL = "_gapflank_6bpomitted"
+
+
+def cli_tables(results):
+    """Where the commands read and write the tables of a results folder given with ``--results-dir``."""
+    return results / "tables" / "by_chromosome"
 
 
 def flank_of(sites):
@@ -269,8 +274,8 @@ def tables(tmp_path):
     """A tables folder holding the ``ud mutability`` tables of chromosomes 1 and 2."""
     for chrm in ("1", "2"):
         write_triplets(tmp_path / "data", chrm)
-    mutability.run(tmp_path / "data", tmp_path / "tables", WG, chromosomes=("1", "2"))
-    return tmp_path / "tables"
+    mutability.run(tmp_path / "data", cli_tables(tmp_path), WG, chromosomes=("1", "2"))
+    return cli_tables(tmp_path)
 
 
 def test_uobs_tables(tables):
@@ -392,12 +397,12 @@ def test_mutability_and_uobs_commands(tmp_path):
     assert result.exit_code == 0, result.output
     assert len(result.output.splitlines()) == 5
 
-    write_constraint(results / "tables", chromosomes=regions.CHROMOSOMES_NO_Y)
+    write_constraint(cli_tables(results), chromosomes=regions.CHROMOSOMES_NO_Y)
     result = runner.invoke(main, ["uobs", "--results-dir", str(results)])
     assert result.exit_code == 0, result.output
     lines = result.output.splitlines()
     assert len(lines) == 4 and lines[-1].startswith("U_obs: ")
-    perchromosome = pd.read_csv(results / "tables" / f"Uobs_perregion_perchromosome_UTwholegenome{FLANK_LABEL}.csv", dtype={"Chromosome": str})
+    perchromosome = pd.read_csv(cli_tables(results) / f"Uobs_perregion_perchromosome_UTwholegenome{FLANK_LABEL}.csv", dtype={"Chromosome": str})
     assert len(perchromosome) == 9 * 22 and "X" not in set(perchromosome["Chromosome"])
     assert float(lines[-1].split(": ")[1]) == perchromosome["Uobs"].sum()
 
@@ -611,7 +616,7 @@ def test_uobs_never_uses_the_u_t_of_the_other_sites(tables):
     with pytest.raises(FileNotFoundError, match=missing):
         uobs.run(tables, SM, FLANK, chromosomes=("1", "2"))
     assert sorted(p.name for p in tables.iterdir()) == before  # nothing was written
-    result = CliRunner().invoke(main, ["uobs", "--sites", SM, "--results-dir", str(tables.parent)])
+    result = CliRunner().invoke(main, ["uobs", "--sites", SM, "--results-dir", str(tables.parent.parent)])
     assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
     assert not list(tables.glob("Uobs_*_sitesin_trinucmodel*.csv"))
 
@@ -704,14 +709,14 @@ def test_the_default_sites_of_the_commands_is_the_whole_genome(tmp_path):
     written = {}
     for name, options in (("default", []), ("named", ["--sites", WG])):
         results = tmp_path / name
-        write_constraint(results / "tables", chromosomes=regions.CHROMOSOMES_NO_Y)
+        write_constraint(cli_tables(results), chromosomes=regions.CHROMOSOMES_NO_Y)
         for command in ("mutability", "uobs"):
             arguments = [command, *options, "--results-dir", str(results)]
             if command == "mutability":
                 arguments += ["--data-root", str(data_root)]
             result = runner.invoke(main, arguments)
             assert result.exit_code == 0, result.output
-        written[name] = {p.name: p.read_bytes() for p in (results / "tables").iterdir()}
+        written[name] = {p.name: p.read_bytes() for p in (cli_tables(results)).iterdir()}
     assert written["default"] == written["named"]
     assert sum(name.endswith("_UTwholegenome.csv") for name in written["default"]) == 5
     assert sum(name.endswith(f"_UTwholegenome{FLANK_LABEL}.csv") for name in written["default"]) == 3
@@ -726,7 +731,7 @@ def test_commands_for_the_sites_in_the_trinucleotide_model(tmp_path):
     runner = CliRunner()
     result = runner.invoke(main, ["compare-sites", "--results-dir", str(results)])
     assert result.exit_code != 0 and isinstance(result.exception, FileNotFoundError)
-    write_constraint(results / "tables", chromosomes=regions.CHROMOSOMES_NO_Y)
+    write_constraint(cli_tables(results), chromosomes=regions.CHROMOSOMES_NO_Y)
     for sites in (WG, SM):
         result = runner.invoke(main, ["mutability", "--sites", sites, "--data-root", str(data_root), "--results-dir", str(results)])
         assert result.exit_code == 0, result.output
@@ -736,13 +741,13 @@ def test_commands_for_the_sites_in_the_trinucleotide_model(tmp_path):
         result = runner.invoke(main, ["uobs", "--sites", sites, "--results-dir", str(results)])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
-        table = pd.read_csv(results / "tables" / f"Uobs_perregion_perchromosome_{mutability.label_of(sites)}{FLANK_LABEL}.csv")
+        table = pd.read_csv(cli_tables(results) / f"Uobs_perregion_perchromosome_{mutability.label_of(sites)}{FLANK_LABEL}.csv")
         assert float(lines[-1].split(": ")[1]) == table["Uobs"].sum() and len(table) == 9 * 22
     assert ending == "_sitesin_trinucmodel_gapflank_6bpomitted.csv"
     # both sets of sites hold the nine regions: the comparison is written
     result = runner.invoke(main, ["compare-sites", "--results-dir", str(results)])
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == str(results / "tables" / f"UT_methods_comparison_sitesin_trinucmodel{FLANK_LABEL}.csv")
+    assert result.output.strip() == str(cli_tables(results) / f"UT_methods_comparison_sitesin_trinucmodel{FLANK_LABEL}.csv")
     assert len(pd.read_csv(result.output.strip())) == 10
     # the whole genome takes no flank
     result = runner.invoke(main, ["mutability", "--gap-flank", "6", "--data-root", str(data_root), "--results-dir", str(results)])

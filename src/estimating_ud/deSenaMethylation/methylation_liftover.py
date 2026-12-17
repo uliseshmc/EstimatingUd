@@ -1,4 +1,4 @@
-"""Lift the CpG sites of the methylation table from T2T-CHM13 to GRCh38 (docs/methylation_data.md).
+"""Lift the CpG sites of the methylation table from T2T-CHM13 to GRCh38 (docs/deSenaMethylation/methylation_data.md).
 
 ``methylation_CpGsites_{ab,a,b}_CHM13.csv`` (``ud methylation-cpg-sites``) have one row per CpG, at
 the position the sample files give it on T2T-CHM13: the same sites in the three, with the values
@@ -23,8 +23,8 @@ lifted sites pass.
 Written: ``methylation_CpGsites_{ab,a,b}_GRCh38.csv`` beside the CHM13 tables, sorted by GRCh38
 chromosome and position, the same sites in the three; in ``liftover_data/``, what ``liftOver`` could
 not map, with its reason (one file: it holds no value), and for each table the sites it mapped that
-a check dropped, with where they landed; and ``methylation_liftover_summary.csv`` in the results
-tables, one row per CHM13 chromosome and a total. Each file is written under a ``.partial`` name
+a check dropped, with where they landed; and ``methylation_liftover_summary.csv`` in
+``results/tables/deSenaMethylation/``, one row per CHM13 chromosome and a total. Each file is written under a ``.partial`` name
 and renamed when all of them are complete.
 """
 

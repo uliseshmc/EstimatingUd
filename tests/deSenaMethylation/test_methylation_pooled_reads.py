@@ -5,8 +5,8 @@ from click.testing import CliRunner
 
 from estimating_ud import regions
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_pooled_reads as mpr
-from tests.methylation.test_methylation_windows import row, write_archive
+from estimating_ud.deSenaMethylation import methylation_pooled_reads as mpr
+from tests.deSenaMethylation.test_methylation_windows import row, write_archive
 
 # the sites the lift kept: GRCh38 chromosome and position, T2T-CHM13 chromosome and position, strand
 SITES = [("21", 500, "21", 10, "+"), ("22", 40, "22", 50, "-"), ("22", 110, "22", 10, "+"), ("X", 7, "X", 7, "+")]

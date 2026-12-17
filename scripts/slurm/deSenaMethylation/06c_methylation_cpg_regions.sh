@@ -10,11 +10,11 @@
 #SBATCH --partition=standard
 # Every CpG of the installed GRCh38 genome (chromosomes 1-22, X, Y) with its genomic region (the eleven
 # regions of triplet_coords) and the sperm methylation of one group of samples, read from
-# methylation_CpGsites_<samples>_GRCh38.csv (after 06b_methylation_liftover.sh; docs/methylation_data.md).
+# methylation_CpGsites_<samples>_GRCh38.csv (after 06b_methylation_liftover.sh; docs/deSenaMethylation/methylation_data.md).
 # Submit from the repo root with scripts/submit.sh. Not an array job: one table for all chromosomes.
 #
-#     scripts/submit.sh scripts/slurm/06c_methylation_cpg_regions.sh               # time point a
-#     SAMPLES=ab scripts/submit.sh scripts/slurm/06c_methylation_cpg_regions.sh    # all 20 samples (or b)
+#     scripts/submit.sh scripts/slurm/deSenaMethylation/06c_methylation_cpg_regions.sh               # time point a
+#     SAMPLES=ab scripts/submit.sh scripts/slurm/deSenaMethylation/06c_methylation_cpg_regions.sh    # all 20 samples (or b)
 #         $DATA_HUMCHIMPORANGOR114/methylation_coordinates/CpGs_GRCh38_regions_methylation_<samples>.csv
 #         $DATA_HUMCHIMPORANGOR114/methylation_coordinates/CpGs_GRCh38_regions_methylation_<samples>_summary.csv
 #

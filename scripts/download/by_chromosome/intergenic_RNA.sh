@@ -21,7 +21,7 @@
 # allocate 4 CPUs and 20 GB to a task.
 # About 55% of the Human bases are masked (chromosomes 1-22: 55.0% counted over every fragment). The mask
 # report below prints 35% to 50% for that, because it divides the masked bases by the other characters of
-# the Human rows, gaps included (docs/pipeline_downloaddata.md). A figure near 0% means the masking failed.
+# the Human rows, gaps included (docs/by_chromosome/pipeline_downloaddata.md). A figure near 0% means the masking failed.
 # The rows are long, so most fragments hold a repeat: the report is called without "short".
 # A raw folder that already holds fragments is refused; submit with REPLACE_EXISTING=1 to have eti delete it first.
 

@@ -1,6 +1,6 @@
 """Check the blocks of estimating_ud.triplet_coords against the raw alignment fragments.
 
-docs/human_seqtodo_plan.md, chunk 2. A check, not a pipeline step: it reads the raw fragments in
+docs/by_chromosome/human_seqtodo_plan.md, chunk 2. A check, not a pipeline step: it reads the raw fragments in
 ``<data root>/<region>/alldata_chrm<chr>`` and the install, and writes only the list file named
 with ``--list``.
 

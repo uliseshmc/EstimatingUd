@@ -1,6 +1,6 @@
 # Filtering
 
-These instructions assume `docs/pipeline_downloaddata.md` is finished: `Udenv` is
+These instructions assume `docs/by_chromosome/pipeline_downloaddata.md` is finished: `Udenv` is
 installed with the package (`pip install -e .`), `DATA_HUMCHIMPORANGOR114` points at the
 alignment root, and the raw `eti` output sits under `<region>/alldata_chrm<chr>/`.
 
@@ -35,7 +35,7 @@ rather than every column.
 
 There is no stage 2 any more. It used to cut the intron alignments at the first and last masked
 position into introns5UTR, introns3UTR and introns_nonUTR. utr5, utr3 and introns are now located
-by coordinates and extracted separately (`docs/pipeline_downloaddata.md`), so they go through
+by coordinates and extracted separately (`docs/by_chromosome/pipeline_downloaddata.md`), so they go through
 stage 3 like every other non-cds region.
 
 ## Stage 3: the non-cds regions
@@ -92,7 +92,7 @@ holds no gap, so its Human bases are consecutive. The three genome columns are e
 whose Human record cannot be placed (the command prints how many there are).
 `ud triplets-sitesin-trinucmodel` reads the table of the trinucleotide alignment, since 2026-12-17:
 it counts the Human trinucleotides of the stretches (U_T on the sites in the trinucleotide model,
-`docs/pipeline_constraint_estimates.md`) and stops on a stretch without coordinates. There is none
+`docs/by_chromosome/pipeline_constraint_estimates.md`) and stops on a stretch without coordinates. There is none
 in the trinucleotide tables of chromosomes 1-22.
 
 `omit_degenerates` does not report the columns it kept, so `filter_block` works them out a second
@@ -116,8 +116,8 @@ running the singlent then the trinuc invocation. Submit from the repo root so th
 `SLURM_SUBMIT_DIR` is the repo and `logs/` is created:
 
 ```
-scripts/submit.sh scripts/slurm/01_align_cds.sh
-scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+scripts/submit.sh scripts/slurm/by_chromosome/01_align_cds.sh
+scripts/submit.sh scripts/slurm/by_chromosome/03_filter_noncds.sh
 ```
 
 Wrapper 03 filters with the default flank; `GAP_FLANK=<columns>` in front of `scripts/submit.sh`
@@ -128,7 +128,7 @@ gives another (the same value is then needed for wrappers 04 and 05).
 `REGIONS` variable, for example after re-extracting only some regions:
 
 ```
-REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/by_chromosome/03_filter_noncds.sh
 ```
 
 Logs are `logs/<job name>_<array job>_<task>.out|err`. When a task fails, read the `.err`.

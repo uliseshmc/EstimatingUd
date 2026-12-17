@@ -1,4 +1,4 @@
-"""Sperm methylation of the CpGs of GRCh38 per genomic window, two ways (docs/methylation_data.md).
+"""Sperm methylation of the CpGs of GRCh38 per genomic window, two ways (docs/deSenaMethylation/methylation_data.md).
 
 Reads ``CpGs_GRCh38_regions_methylation_<samples>.csv`` (``ud methylation-cpg-regions``): one row per
 CpG of the GRCh38 genome, at the 0-based position of its C, with the methylation of one group of

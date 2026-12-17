@@ -138,7 +138,7 @@ in a SLURM job, not on a login node.
 ```
 ud methylation-windows --chrm 22 [--window 10000] [--window 5000 ...]
 ud methylation-windows --chrm 22 --window 1 --cpg-windows-only    # the individual CpG sites
-scripts/submit.sh scripts/slurm/06_methylation_windows.sh    # every chromosome, 100 kb, 10 kb, 5 kb and 1 kb
+scripts/submit.sh scripts/slurm/deSenaMethylation/06_methylation_windows.sh    # every chromosome, 100 kb, 10 kb, 5 kb and 1 kb
 ```
 
 `--window` can be repeated: the archive is read once for all the sizes. The SLURM wrapper is an
@@ -284,7 +284,7 @@ median is 0.893.
 
 ```
 ud methylation-cpg-sites
-scripts/submit.sh scripts/slurm/06a_methylation_cpg_sites.sh     # the same, as one job (8 GB, 30 min)
+scripts/submit.sh scripts/slurm/deSenaMethylation/06a_methylation_cpg_sites.sh     # the same, as one job (8 GB, 30 min)
 ```
 
 Writes three tables to `$DATA_HUMCHIMPORANGOR114/methylation_coordinates/intermediate_files/`, each with every CpG
@@ -321,14 +321,14 @@ of a CpG site", above.
 
 ```
 ud methylation-liftover
-scripts/submit.sh scripts/slurm/06b_methylation_liftover.sh     # the same, as one job (24 GB, 2 h)
+scripts/submit.sh scripts/slurm/deSenaMethylation/06b_methylation_liftover.sh     # the same, as one job (24 GB, 2 h)
 ```
 
 Lifts every site of the three `methylation_CpGsites_{ab,a,b}_CHM13.csv` to GRCh38, once (the three
 list the same sites, and the command refuses them otherwise), with the `liftOver` program and the
 chain file `chm13v2-grch38.chain` (both in `liftover_data/`), and checks each lifted site in the
 installed GRCh38 genome (`$DATA_HUMCHIMPORANGOR114/install`). The code is
-`stages/methylation_liftover.py`.
+`deSenaMethylation/methylation_liftover.py`.
 
 The chain file is the one of the T2T consortium (user's decision, 2026-12-15; the user downloaded
 it, from the "Liftover resources" of `github.com/marbl/CHM13`). A chain file lists stretches of
@@ -377,7 +377,7 @@ chromosomes 1-22 as numbers and those of X and Y as text.
 order of the CHM13 table: `chm13_chromosome`, `chm13_position`, `outcome`, where the pair landed
 (`sequence` as `liftOver` names it, `start`, `end`, `strand`) and the four value columns.
 
-`results/tables/methylation_liftover_summary.csv` has one row per CHM13 chromosome and a row `all`:
+`results/tables/deSenaMethylation/methylation_liftover_summary.csv` has one row per CHM13 chromosome and a row `all`:
 
 - `listed`, `lifted`, then what became of the sites: `unmapped`, `other_sequence`, `not_adjacent`,
   `not_cpg_in_grch38`, `collision`, `kept`, which add up to `listed`;
@@ -457,7 +457,7 @@ store (27 seconds, 0.7 GB of memory). Its counts are those of chromosome 22 in t
 ```
 ud methylation-cpg-regions [--samples a]
 ud methylation-cpg-regions --chrm 22 --out-dir <folder>            # a trial: some chromosomes, written elsewhere
-scripts/submit.sh scripts/slurm/06c_methylation_cpg_regions.sh     # the whole table, as one job
+scripts/submit.sh scripts/slurm/deSenaMethylation/06c_methylation_cpg_regions.sh     # the whole table, as one job
 ```
 
 The code and its tests were written on 2026-12-16, and the table of time point `a` the same day
@@ -465,7 +465,7 @@ The code and its tests were written on 2026-12-16, and the table of time point `
 
 The tables above start from the sites the sample files list. This one starts from the genome: one
 row per CpG of the installed GRCh38 (`$DATA_HUMCHIMPORANGOR114/install`), on chromosomes 1-22, X
-and Y, whether the methylation data cover it or not. The code is `stages/methylation_cpg_regions.py`.
+and Y, whether the methylation data cover it or not. The code is `deSenaMethylation/methylation_cpg_regions.py`.
 
 - **CpG.** Every `C` followed by `G` on the plus strand, the genome read as the lift-over reads it
   (soft-masked bases count as their upper case). A CpG is the same two bases on both strands, so it
@@ -580,7 +580,7 @@ No table holds methylated reads: the site tables have the mean of the samples' l
 samples' reads added up, and the first cannot be turned into reads. This command reads the sample
 files of the archive again, recovers the methylated reads of every row as `ud methylation-windows`
 does (`round(level x depth)`, every row checked), and adds methylated reads and reads over the
-samples of the group at each site. The code is `stages/methylation_pooled_reads.py`.
+samples of the group at each site. The code is `deSenaMethylation/methylation_pooled_reads.py`.
 
 - **Place on GRCh38.** A site of a sample file is found by its T2T-CHM13 chromosome and position in
   `methylation_CpGsites_<samples>_GRCh38.csv` (`chm13_chromosome`, `chm13_position`), which gives its
@@ -619,7 +619,7 @@ ud methylation-grch38-windows --chrm 22 --pooled-reads <table> --out-dir <folder
 Reads `CpGs_GRCh38_regions_methylation_<samples>.csv` and
 `intermediate_files/methylation_CpGsites_<samples>_GRCh38_pooledreads.csv`, and writes, beside the
 first, `CpGs_GRCh38_methylation_<samples>_window<W>.csv`. The code is
-`stages/methylation_grch38_windows.py`. It takes seconds and has no SLURM wrapper.
+`deSenaMethylation/methylation_grch38_windows.py`. It takes seconds and has no SLURM wrapper.
 
 The table has two values per window (user's requests, 2026-12-16: first the average over the CpGs
 of a 1 kb window, with its start and stop; then all the methylated reads of the window over all its
@@ -711,7 +711,7 @@ Reads the `methylation_pooled_reads` column of `CpGs_GRCh38_methylation_<samples
 writes, beside it, `CpGs_lowmethylation_<samples>_windows.csv` and
 `CpGs_highmethylation_<samples>_windows.csv` (user's request, 2026-12-16: the names, the columns
 `chromosome`, `start`, `stop`, and the first lines). The code is
-`stages/methylation_level_windows.py`. It takes 5 seconds and 0.7 GB and has no SLURM wrapper.
+`deSenaMethylation/methylation_level_windows.py`. It takes 5 seconds and 0.7 GB and has no SLURM wrapper.
 
 - **Low and high.** A window is low when its value is lower than the threshold (0.5) and high when
   it is higher. A window at exactly the threshold is in neither table (2,191 windows of time point
@@ -785,7 +785,7 @@ The folder holds 6.2 GB.
 
 ### 0.1 kb windows, array job of 2026-12-11
 
-`WINDOWS="100" scripts/submit.sh scripts/slurm/06_methylation_windows.sh --array=1-21,23-24 --mem=32G`,
+`WINDOWS="100" scripts/submit.sh scripts/slurm/deSenaMethylation/06_methylation_windows.sh --array=1-21,23-24 --mem=32G`,
 job 25032442: the 23 tasks completed, 5 to 14 minutes each, 16.9 GB at the most (chromosome 2).
 Chromosome 22 was run on its own before it (6 minutes, 3.3 GB). The 0.1 kb tables hold 39 GB,
 5.0 GB of it the mean tables. 12,971,956 windows have a value for all 20 samples, 248,871 of
@@ -809,8 +809,8 @@ One run for the four sizes took 6 minutes and 1.2 GB.
 
 ### Figures
 
-`notebooks/06_methylation_windows.ipynb` only plots; it writes to
-`results/figures/methylation_data/`.
+`notebooks/deSenaMethylation/06_methylation_windows.ipynb` only plots; it writes to
+`results/figures/deSenaMethylation/`.
 
 | Figure | What it shows |
 | --- | --- |

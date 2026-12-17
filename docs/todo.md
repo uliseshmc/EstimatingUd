@@ -16,7 +16,7 @@ Kept open by the user on 2026-12-17. The report of `scripts/download/_env.sh` di
 bases by the other characters of the Human rows, gaps included, over the first 200 fragments. For
 `intergenic_RNA` on chromosome 22 it prints 44.9% where 54.5% of the Human bases are masked, and it
 reaches 102.3% for distalIG on chromosome 15. The 17% and 22% quoted for utr5 and utr3 come from
-the same division (`docs/pipeline_downloaddata.md`). Not changed; to decide.
+the same division (`docs/by_chromosome/pipeline_downloaddata.md`). Not changed; to decide.
 
 ### `intergenic_RNA` holds more Human sequence than its table on chromosome 9, and less on Y, 19 and 20
 Kept open by the user on 2026-12-17. Seen on 2026-12-15 in the count of the extraction (jobs
@@ -24,7 +24,7 @@ Kept open by the user on 2026-12-17. Seen on 2026-12-15 in the count of the extr
 table (3,074 Human records in 1,688 fragments) and chromosome 16 has 2,515 records in 1,497
 fragments, so many blocks carry several Human records; chromosome Y holds half of its table (196
 fragments from 638 rows), and chromosomes 19 and 20 hold 89% and 94%
-(`docs/pipeline_downloaddata.md`, "Intergenic RNA"). Of those fragments stage 3 kept 1,041 on
+(`docs/by_chromosome/pipeline_downloaddata.md`, "Intergenic RNA"). Of those fragments stage 3 kept 1,041 on
 chromosome 9 and 806 on chromosome 16 (job 25069135; it skips a fragment where a species has
 several records or none).
 
@@ -62,7 +62,7 @@ neutral reference. The results of the old classes (`introns5UTR`, `introns3UTR`,
 ## Environment
 
 - `eti install` with cogent3-h5seqs 0.9.1 (ensembl_tui pins 0.7.3) is unverified. If it fails, see
-  the fallback in `docs/pipeline_downloaddata.md`.
+  the fallback in `docs/by_chromosome/pipeline_downloaddata.md`.
 - Whether `/opt/ohpc/pub/apps/micromamba` and `~/micromamba/envs/Udenv` are visible on compute nodes
   has not been checked with a job; the wrappers try `module load micromamba/2.0.2-2` first.
 
@@ -71,7 +71,7 @@ neutral reference. The results of the old classes (`introns5UTR`, `introns3UTR`,
 - Repeat masking that failed at download for five regions: re-downloaded 2026-09-24; the download
   wrappers now print a mask report so it cannot go unnoticed again.
 - Row accumulation across submodels and swapped alnstat names in stage 5: fixed in
-  `stages/constraint.py`; covered by `tests/test_stages.py`.
+  `by_chromosome/constraint.py`; covered by `tests/by_chromosome/test_stages.py`.
 - Mean/SEM CSV layout: stage 5 no longer writes mean/sem files; the notebooks do, and
   `05_Ud_estimation.ipynb` now filters both `*_mean_sem.csv` files to their mean rows.
 - `-mutmotif` flag that was ignored: removed, along with the extractor's `motif_length` argument,
@@ -149,7 +149,7 @@ neutral reference. The results of the old classes (`introns5UTR`, `introns3UTR`,
   and the arrays are not changed for it. No class defined by coordinates has a filtered Y alignment
   or a Y fit (`ud filter-noncds --chrm Y` stops with `'NotCompleted' object has no attribute
   'write'`; why every Y fragment is rejected was not checked), and `ud constraint`, `ud mutability`
-  and `ud uobs` do not read Y. `docs/pipeline_summary.md` (section 7) and `CLAUDE.md` say
+  and `ud uobs` do not read Y. `docs/by_chromosome/pipeline_summary.md` (section 7) and `CLAUDE.md` say
   so.
 - Entries taken off the open list on 2026-12-17 (user's decisions). Another document or a comment
   in the code may still cite one by its title; the text of each as it stood is in git
@@ -202,7 +202,7 @@ neutral reference. The results of the old classes (`introns5UTR`, `introns3UTR`,
   repeat or RNA gene name raises it. ensembl_tui 0.7.9 left no record of the failure, 0.7.10 writes
   one to `not_completed/`. Closed with the sequence still missing: introns were not extracted
   again. Not checked: that the missing positions of the other 13 chromosomes are rows lost the same
-  way, and whether `--mask_ref` would avoid the error (`docs/pipeline_downloaddata.md`, "The
+  way, and whether `--mask_ref` would avoid the error (`docs/by_chromosome/pipeline_downloaddata.md`, "The
   extraction of 2026-12-14").
 
 ### RNA genes masked in the three intergenic regions, strict masking in the two AR regions
@@ -214,7 +214,7 @@ ran and was read (an earlier trial of the `--mask_ref` calls, job 25046809, was 
 minutes when the plan changed; its partial output is in `trial_RNAmask/`); the five regions were
 extracted again with `REPLACE_EXISTING=1` (jobs 25047864 distalIG, 25047865 intergenicAR, 25047866
 intronsAR, 25047867 proximal5IG, 25047869 proximal3IG; arrays 1-24, five tasks at a time) and all
-120 tasks completed; `docs/pipeline_downloaddata.md`, `docs/pipeline_summary.md` and `CLAUDE.md`
+120 tasks completed; `docs/by_chromosome/pipeline_downloaddata.md`, `docs/by_chromosome/pipeline_summary.md` and `CLAUDE.md`
 describe the new calls. What was left was the entry "After the RNA-masked extraction", taken off the list on 2026-12-17. What
 follows is the entry as it stood.
 
@@ -312,7 +312,7 @@ at the peak; 177 task-hours in all. On chromosome 22:
   the folder was replaced, and its `singlent_filtered.fa` is dated 2026-10-26, before the
   extraction of 2026-12-09, so that file gives none.
 - The percentage the wrappers' mask report prints is not the masked share of the Human bases (it
-  reaches 102.3% for distalIG on chromosome 15; `docs/pipeline_downloaddata.md`).
+  reaches 102.3% for distalIG on chromosome 15; `docs/by_chromosome/pipeline_downloaddata.md`).
 
 Checked on 2026-12-14, `ensembl_tui` 0.7.10:
 

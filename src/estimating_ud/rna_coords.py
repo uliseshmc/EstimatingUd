@@ -30,7 +30,7 @@ a gene span and its transcripts differ outside the protein-coding genes, or wher
 reaches outside its gene's span, is refused here.
 
 Repeats are NOT removed here. They are masked when the alignments are extracted
-(``scripts/download/intergenic_RNA.sh``: ``eti alignments --mask allAR_1column.txt``, each species
+(``scripts/download/by_chromosome/intergenic_RNA.sh``: ``eti alignments --mask allAR_1column.txt``, each species
 from its own annotation), which leaves 314,617,780 bp of the Human sequence unmasked on chromosomes
 1-22. About 91% of that is intron, almost all of it lncRNA intron.
 

@@ -11,7 +11,7 @@
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
 # Stage 3 now also filters utr5, utr3 and introns (the former stage 2), hence the longer limit.
-# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/03_filter_noncds.sh
+# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/by_chromosome/03_filter_noncds.sh
 # Nothing is kept within 6 columns of a gap; another flank with GAP_FLANK=<columns> in front of scripts/submit.sh.
 # Writes <label>_gapflank_<x>bpomitted.fa, its _alnstat and its _stretches table per region.
 

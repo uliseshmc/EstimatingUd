@@ -10,7 +10,7 @@
 #SBATCH --partition=standard
 # The hypomethylated regions (HMRs) of the human sperm methylomes of MethBase2 on hg38, read through
 # the UCSC REST API by scripts/methylation/methbase2_hmr.py (its docstring has the rules) and written
-# under $DATA_HUMCHIMPORANGOR114/methylation_coordinates_UCSC/. One job, not an array, one request at
+# under $DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC/. One job, not an array, one request at
 # a time. Submit from the repo root with scripts/submit.sh and a STEP in front:
 #
 #     STEP=trial  scripts/submit.sh scripts/slurm/methbase2_hmr.sh --time=0:30:00
@@ -37,7 +37,7 @@ source "$SLURM_SUBMIT_DIR/scripts/slurm/_env.sh"
 export LC_ALL=C
 
 STEP="${STEP:?put STEP=trial, STEP=full, STEP=verify or STEP=union in front of scripts/submit.sh}"
-ROOT="$DATA_HUMCHIMPORANGOR114/methylation_coordinates_UCSC"
+ROOT="$DATA_HUMCHIMPORANGOR114/annotations_coordinates/methylation_coordinates_UCSC"
 SCRIPT=scripts/methylation/methbase2_hmr.py
 read -r -a EXTRA_ARGS <<< "${METHBASE2_ARGS:-}"
 

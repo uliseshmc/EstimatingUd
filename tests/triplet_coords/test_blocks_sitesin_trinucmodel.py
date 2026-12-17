@@ -1,4 +1,4 @@
-"""Tests of the blocks of the filtered alignments (docs/human_seqtodo_plan.md, chunk 6).
+"""Tests of the blocks of the filtered alignments (docs/by_chromosome/human_seqtodo_plan.md, chunk 6).
 
 Everything here is short and made up, with the answer worked out by hand.
 """

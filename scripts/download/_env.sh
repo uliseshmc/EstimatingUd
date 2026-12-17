@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sourced by the eti download wrappers. Same activation as scripts/slurm/_env.sh, plus
+# Sourced by the eti download wrappers of scripts/download/by_chromosome/. Same activation as scripts/slurm/_env.sh, plus
 # DATA (the alignment root holding install/, intergenic_coordinates/ and the *_1column.txt
 # mask lists) and a post-run report on how much of the human sequence was masked.
 set -euo pipefail

@@ -60,7 +60,7 @@ def test_constraint_neutral_usage_errors(args, message, tmp_path):
     ],
 )
 def test_constraint_passes_the_neutral_reference(args, expected, tmp_path, monkeypatch):
-    stage = importlib.import_module("estimating_ud.stages.constraint")
+    stage = importlib.import_module("estimating_ud.by_chromosome.constraint")
     calls = []
     monkeypatch.setattr(stage, "run", lambda *a, **kwargs: calls.append((a, kwargs)) or [])
     result = CliRunner().invoke(main, ["constraint", "--data-root", str(tmp_path), "--results-dir", str(tmp_path), *args])
@@ -68,7 +68,7 @@ def test_constraint_passes_the_neutral_reference(args, expected, tmp_path, monke
     (data_root, tables_dir, submodels, chromosomes, neutral, window, threshold), kwargs = calls[-1]
     assert (submodels, neutral, window, threshold) == expected
     assert kwargs == {"flank": 6}  # the default gap flank
-    assert tables_dir == tmp_path / "tables" and len(chromosomes) == 23
+    assert tables_dir == tmp_path / "tables" / "by_chromosome" and len(chromosomes) == 23
 
 
 def test_bad_chromosome_rejected():
@@ -85,7 +85,7 @@ def test_bad_chromosome_rejected():
     ],
 )
 def test_region_option_limits_a_stage(command, module, extra, all_regions, tmp_path, monkeypatch):
-    stage = importlib.import_module(f"estimating_ud.stages.{module}")
+    stage = importlib.import_module(f"estimating_ud.by_chromosome.{module}")
     calls = []
     monkeypatch.setattr(stage, "run", lambda *args, **kwargs: calls.append(args) or [])
     runner = CliRunner()
@@ -123,7 +123,7 @@ def test_unknown_region_rejected(args, tmp_path):
     ],
 )
 def test_gap_flank_option_reaches_the_stage(command, module, extra, tmp_path, monkeypatch):
-    stage = importlib.import_module(f"estimating_ud.stages.{module}")
+    stage = importlib.import_module(f"estimating_ud.by_chromosome.{module}")
     calls = []
     monkeypatch.setattr(stage, "run", lambda *args, **kwargs: calls.append(kwargs) or [])
     runner = CliRunner()
@@ -138,7 +138,7 @@ def test_gap_flank_option_reaches_the_stage(command, module, extra, tmp_path, mo
 
 
 def test_gap_flank_option_of_the_counts_on_the_filtered_alignments(tmp_path, monkeypatch):
-    stage = importlib.import_module("estimating_ud.stages.triplets_sitesin_trinucmodel")
+    stage = importlib.import_module("estimating_ud.by_chromosome.triplets_sitesin_trinucmodel")
     calls = []
     monkeypatch.setattr(stage, "run", lambda chrm, data_root, flank, **kwargs: calls.append(flank) or "table")
     runner = CliRunner()
@@ -152,7 +152,7 @@ def test_gap_flank_option_of_the_counts_on_the_filtered_alignments(tmp_path, mon
 def test_gap_flank_option_of_mutability_is_for_the_sites_in_the_trinucleotide_model(tmp_path, monkeypatch):
     # the whole-genome U_T does not depend on the filter and takes no flank; the U_T on the sites in
     # the trinucleotide model is that of one flank, the default of stage 3 unless another is given
-    stage = importlib.import_module("estimating_ud.stages.mutability")
+    stage = importlib.import_module("estimating_ud.by_chromosome.mutability")
     calls = []
     monkeypatch.setattr(stage, "run", lambda data_root, tables_dir, sites, flank: calls.append((sites, flank)) or [])
     runner = CliRunner()

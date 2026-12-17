@@ -7,7 +7,7 @@ from click.testing import CliRunner
 
 from estimating_ud import regions
 from estimating_ud.cli import main
-from estimating_ud.stages import methylation_level_windows as mlw
+from estimating_ud.deSenaMethylation import methylation_level_windows as mlw
 
 HEADER = "chromosome,start,stop,cpgs,cpgs_with_value,methylation_mean_of_cpgs,reads,methylated_reads,methylation_pooled_reads"
 # chromosome, start, methylated reads, reads (0 reads: no value); every window is of 1000 bases

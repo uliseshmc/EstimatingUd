@@ -28,7 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 # The download stage. Not installed by `pip install -e .` because ensembl_tui pins
 # cogent3-h5seqs==0.7.3 while Udenv runs 0.9.1 (which reads the existing install/ fine).
-# Install with `pip install --no-deps` from requirements-udenv.txt; see docs/pipeline_downloaddata.md.
+# Install with `pip install --no-deps` from requirements-udenv.txt; see docs/by_chromosome/pipeline_downloaddata.md.
 download = [
     "ensembl_tui==0.7.10",
     "duckdb>=2",            # declared by ensembl_tui 0.7.10, which no longer calls Relation.fetchone()

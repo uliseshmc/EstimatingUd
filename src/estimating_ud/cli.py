@@ -1,8 +1,10 @@
 """Command-line interface: ``ud <stage> --chrm <chr> [--submodel singlent|trinuc]``.
 
-Each command only parses options and calls the matching ``run`` function in
-:mod:`estimating_ud.stages`. The stage modules are imported lazily so that ``ud --help``
-does not pay for importing cogent3.
+Each command only parses options and calls the matching ``run`` function: in
+:mod:`estimating_ud.by_chromosome` for the stages of the analysis by chromosome, in
+:mod:`estimating_ud.deSenaMethylation` for the methylation tables and in :mod:`estimating_ud.stages`
+for the BED files of the regions. The stage
+modules are imported lazily so that ``ud --help`` does not pay for importing pandas.
 """
 
 from __future__ import annotations
@@ -11,7 +13,15 @@ from pathlib import Path
 
 import click
 
-from estimating_ud.config import DATA_ENV, RESULTS_ENV, results_dir
+from estimating_ud.config import (
+    BY_CHROMOSOME,
+    DATA_ENV,
+    DESENA_METHYLATION,
+    RESULTS_ENV,
+    by_chromosome_results_dir,
+    desena_methylation_results_dir,
+    results_dir,
+)
 from estimating_ud.regions import (
     CHROMOSOMES,
     CHROMOSOMES_NO_Y,
@@ -105,11 +115,12 @@ def results_option(f):
         "results",
         type=click.Path(file_okay=False, path_type=Path),
         default=None,
-        help=f"Results folder; the tables are in its tables/ sub-folder. Defaults to <repo>/results or ${RESULTS_ENV}.",
+        help=f"Results folder; the tables are in its tables/ sub-folder, those of the analysis by chromosome in "
+        f"tables/{BY_CHROMOSOME}/. Defaults to <repo>/results or ${RESULTS_ENV}.",
     )(f)
 
 
-SITES_CHOICES = ("wholegenome", "sitesin_trinucmodel")  # estimating_ud.stages.mutability.SITES, without importing pandas
+SITES_CHOICES = ("wholegenome", "sitesin_trinucmodel")  # estimating_ud.by_chromosome.mutability.SITES, without importing pandas
 
 
 def sites_option(f):
@@ -128,6 +139,16 @@ def tables_dir_of(results) -> Path:
     return (Path(results) / "tables") if results else results_dir("tables")
 
 
+def by_chromosome_tables_dir_of(results) -> Path:
+    """Where the stages of the analysis by chromosome write their tables: ``<results>/tables/by_chromosome``."""
+    return (Path(results) / "tables" / BY_CHROMOSOME) if results else by_chromosome_results_dir("tables")
+
+
+def desena_methylation_tables_dir_of(results) -> Path:
+    """Where the methylation stages write their tables of results: ``<results>/tables/deSenaMethylation``."""
+    return (Path(results) / "tables" / DESENA_METHYLATION) if results else desena_methylation_results_dir("tables")
+
+
 @click.group()
 @click.version_option(package_name="estimating-ud")
 def main():
@@ -140,7 +161,7 @@ def main():
 @data_root_option
 def align_cds(chrm, submodel, data_root):
     """Stage 1: codon-align cds homologs, trim stops, drop degenerate motifs."""
-    from estimating_ud.stages import align_cds as stage
+    from estimating_ud.by_chromosome import align_cds as stage
 
     click.echo(stage.run(chrm, submodel, data_root))
 
@@ -236,7 +257,7 @@ def filter_noncds(chrm, submodel, regions, gap_flank, data_root):
     Nothing is kept within --gap-flank columns of a gap; the rest is filtered with omit_degenerates.
     Writes the alignment, its length and the table of its kept stretches on the genome.
     """
-    from estimating_ud.stages import filter_noncds as stage
+    from estimating_ud.by_chromosome import filter_noncds as stage
 
     for path in stage.run(chrm, submodel, data_root, selected(regions, NONCDS_REGIONS), flank=gap_flank, report=click.echo):
         click.echo(path)
@@ -247,7 +268,7 @@ def filter_noncds(chrm, submodel, regions, gap_flank, data_root):
 @data_root_option
 def human_triplets(chrm, data_root):
     """Count the trinucleotides of every region on the Human genome (writes human_triplets/chrm<chr>.csv)."""
-    from estimating_ud.stages import human_triplets as stage
+    from estimating_ud.by_chromosome import human_triplets as stage
 
     click.echo(stage.run(chrm, data_root))
 
@@ -304,11 +325,11 @@ def regions_bed(chromosomes, out_dir, data_root):
 def methylation_windows(chrm, windows, cpg_windows_only, data_root):
     """Weighted average sperm CpG methylation per genomic window: per sample, and the plain mean of the samples.
 
-    Reads <data root>/methylation_coordinates/GSE222340_RAW.tar (docs/methylation_data.md) and writes
+    Reads <data root>/methylation_coordinates/GSE222340_RAW.tar (docs/deSenaMethylation/methylation_data.md) and writes
     three tables to <data root>/methylation_coordinates/intermediate_files/bychromosome/. Positions are those of the
     files, not GRCh38.
     """
-    from estimating_ud.stages import methylation_windows as stage
+    from estimating_ud.deSenaMethylation import methylation_windows as stage
 
     paths = stage.run(chrm, data_root, window=windows, report=click.echo, cpg_windows_only=cpg_windows_only)
     for path in paths:
@@ -325,7 +346,7 @@ def methylation_cpg_sites(data_root):
     (T2T-CHM13), samples_with_reads, min_reads, reads and methylation, the mean of the samples of the
     group that have reads at the site.
     """
-    from estimating_ud.stages import methylation_windows as stage
+    from estimating_ud.deSenaMethylation import methylation_windows as stage
 
     for path in stage.write_cpg_sites(data_root, report=click.echo):
         click.echo(path)
@@ -341,12 +362,12 @@ def methylation_liftover(data_root, results):
     site if it lands on chromosomes 1-22, X or Y as two adjacent bases that are CG in the installed
     GRCh38, and no other site is lifted onto either base. The three tables list the same sites, which
     are lifted once. Writes methylation_CpGsites_{ab,a,b}_GRCh38.csv beside the CHM13 tables, the
-    unmapped and the dropped sites in liftover_data/, and methylation_liftover_summary.csv in the
-    results tables. Stops, writing nothing, if fewer than 90% of the lifted sites are CG.
+    unmapped and the dropped sites in liftover_data/, and methylation_liftover_summary.csv in
+    results/tables/deSenaMethylation/. Stops, writing nothing, if fewer than 90% of the lifted sites are CG.
     """
-    from estimating_ud.stages import methylation_liftover as stage
+    from estimating_ud.deSenaMethylation import methylation_liftover as stage
 
-    for path in stage.run(data_root, tables_dir_of(results), report=click.echo):
+    for path in stage.run(data_root, desena_methylation_tables_dir_of(results), report=click.echo):
         click.echo(path)
 
 
@@ -382,7 +403,7 @@ def methylation_cpg_regions(samples, chromosomes, out_dir, data_root):
     and, beside it, <the same name>_summary.csv: the CpGs counted per chromosome and region. Stops,
     writing nothing, if a site of the methylation table is not CG in the genome.
     """
-    from estimating_ud.stages import methylation_cpg_regions as stage
+    from estimating_ud.deSenaMethylation import methylation_cpg_regions as stage
 
     paths = stage.run(data_root, samples=samples, chromosomes=chromosomes or None, report=click.echo, out_dir=out_dir)
     for path in paths:
@@ -420,7 +441,7 @@ def methylation_pooled_reads(samples, chromosomes, out_dir, data_root):
     methylated_reads, reads. Stops, writing nothing, unless the reads equal those of that table at
     every site.
     """
-    from estimating_ud.stages import methylation_pooled_reads as stage
+    from estimating_ud.deSenaMethylation import methylation_pooled_reads as stage
 
     click.echo(stage.run(data_root, samples=samples, chromosomes=chromosomes or None, report=click.echo, out_dir=out_dir))
 
@@ -465,7 +486,7 @@ def methylation_grch38_windows(samples, window, chromosomes, pooled, out_dir, da
     hold a CpG of the genome are written, to
     <data root>/methylation_coordinates/CpGs_GRCh38_methylation_<samples>_window<W>.csv.
     """
-    from estimating_ud.stages import methylation_grch38_windows as stage
+    from estimating_ud.deSenaMethylation import methylation_grch38_windows as stage
 
     path = stage.run(
         data_root, samples=samples, window=window, report=click.echo, out_dir=out_dir, chromosomes=chromosomes or None, pooled=pooled
@@ -507,7 +528,7 @@ def methylation_level_windows(samples, window, threshold, out_dir, data_root):
     table it was computed from. With another --window or --threshold the names end in
     _window<W>_threshold<T>.
     """
-    from estimating_ud.stages import methylation_level_windows as stage
+    from estimating_ud.deSenaMethylation import methylation_level_windows as stage
 
     for path in stage.run(data_root, samples=samples, window=window, threshold=threshold, report=click.echo, out_dir=out_dir).values():
         click.echo(path)
@@ -526,7 +547,7 @@ def triplets_sitesin_trinucmodel(chrm, gap_flank, data_root):
     are trinucleotide_filtered.fa. Writes
     <data root>/human_triplets_sitesin_trinucmodel_gapflank_<x>bpomitted/chrm<chr>.csv.
     """
-    from estimating_ud.stages import triplets_sitesin_trinucmodel as stage
+    from estimating_ud.by_chromosome import triplets_sitesin_trinucmodel as stage
 
     click.echo(stage.run(chrm, data_root, gap_flank, report=click.echo))
 
@@ -539,7 +560,7 @@ def triplets_sitesin_trinucmodel(chrm, gap_flank, data_root):
 @data_root_option
 def fit(chrm, submodel, regions, gap_flank, data_root):
     """Stage 4: fit the substitution model of every region and pickle the result."""
-    from estimating_ud.stages import fit as stage
+    from estimating_ud.by_chromosome import fit as stage
 
     for path in stage.run(chrm, submodel, data_root, selected(regions, REGIONS), flank=gap_flank):
         click.echo(path)
@@ -583,7 +604,7 @@ def fit(chrm, submodel, regions, gap_flank, data_root):
 @gap_flank_option
 @results_option
 def constraint(data_root, submodels, chromosomes, neutral, window, threshold, gap_flank, results):
-    """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/*.csv).
+    """Stage 5: ENS, constraint and mean/SEM tables for every region (writes results/tables/by_chromosome/*.csv).
 
     The mean/SEM table averages chromosomes 1-22 with a negative constraint counted as 0, as ud uobs does.
     """
@@ -591,11 +612,11 @@ def constraint(data_root, submodels, chromosomes, neutral, window, threshold, ga
         raise click.UsageError("--window and --threshold select the fit of --neutral quality; they mean nothing with --neutral main")
     if neutral == "quality" and "singlent" in submodels:
         raise click.UsageError("--neutral quality exists for --submodel trinuc only")
-    from estimating_ud.stages import constraint as stage
+    from estimating_ud.by_chromosome import constraint as stage
 
     window = QUALITY_WINDOW if window is None else window
     threshold = QUALITY_THRESHOLD if threshold is None else threshold
-    for path in stage.run(data_root, tables_dir_of(results), submodels, chromosomes, neutral, window, threshold, flank=gap_flank):
+    for path in stage.run(data_root, by_chromosome_tables_dir_of(results), submodels, chromosomes, neutral, window, threshold, flank=gap_flank):
         click.echo(path)
 
 
@@ -614,14 +635,14 @@ def constraint(data_root, submodels, chromosomes, neutral, window, threshold, ga
 @results_option
 def mutability(data_root, sites, gap_flank, results):
     """Mutation rates, U_T and lengths per region from the trinucleotide count tables of --sites, chr 1-22."""
-    from estimating_ud.stages import mutability as stage
+    from estimating_ud.by_chromosome import mutability as stage
 
     if stage.depends_on_filter(sites):
         gap_flank = GAP_FLANK if gap_flank is None else gap_flank
     elif gap_flank is not None:
         msg = f"--gap-flank is for --sites sitesin_trinucmodel: the positions of --sites {sites} do not depend on the filter"
         raise click.UsageError(msg)
-    for path in stage.run(data_root, tables_dir_of(results), sites, gap_flank):
+    for path in stage.run(data_root, by_chromosome_tables_dir_of(results), sites, gap_flank):
         click.echo(path)
 
 
@@ -636,12 +657,12 @@ def uobs(sites, gap_flank, results):
     """
     import pandas as pd
 
-    from estimating_ud.stages import uobs as stage
+    from estimating_ud.by_chromosome import uobs as stage
 
-    paths = stage.run(tables_dir_of(results), sites, gap_flank)
+    paths = stage.run(by_chromosome_tables_dir_of(results), sites, gap_flank)
     for path in paths:
         click.echo(path)
-    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(tables_dir_of(results), sites, gap_flank)['summary'])['Uobs'].iloc[0])!r}")
+    click.echo(f"U_obs: {float(pd.read_csv(stage.table_paths(by_chromosome_tables_dir_of(results), sites, gap_flank)['summary'])['Uobs'].iloc[0])!r}")
 
 
 @main.command("compare-sites")
@@ -649,9 +670,9 @@ def uobs(sites, gap_flank, results):
 @results_option
 def compare_sites(gap_flank, results):
     """Length, mutation rate, U_T and U_obs per region for both --sites, side by side (after ud uobs --gap-flank for both)."""
-    from estimating_ud.stages import uobs as stage
+    from estimating_ud.by_chromosome import uobs as stage
 
-    click.echo(stage.run_comparison(tables_dir_of(results), gap_flank))
+    click.echo(stage.run_comparison(by_chromosome_tables_dir_of(results), gap_flank))
 
 
 @main.group()
@@ -664,7 +685,7 @@ def quality():
 @data_root_option
 def masked_databank(chrm, data_root):
     """Write one renamed, gap-filtered file per fragment to <region>/nonmasked_alldata_chrm<chr>."""
-    from estimating_ud.stages import quality as stage
+    from estimating_ud.by_chromosome import quality as stage
 
     for path in stage.masked_databank(chrm, data_root):
         click.echo(path)
@@ -675,7 +696,7 @@ def masked_databank(chrm, data_root):
 @data_root_option
 def masked_concat(chrm, data_root):
     """Concatenate the gap-filtered fragments into <region>/chrm<chr>/singlent_nomasked.fa."""
-    from estimating_ud.stages import quality as stage
+    from estimating_ud.by_chromosome import quality as stage
 
     for path in stage.masked_concat(chrm, data_root):
         click.echo(path)
@@ -687,7 +708,7 @@ def masked_concat(chrm, data_root):
 @window_options
 def filter_spscore(chrm, data_root, window, threshold):
     """Keep the windows whose sp_score beats the threshold alignment; concatenate them."""
-    from estimating_ud.stages import quality as stage
+    from estimating_ud.by_chromosome import quality as stage
 
     for path in stage.filter_spscore(chrm, data_root, window, threshold):
         click.echo(path)
@@ -699,7 +720,7 @@ def filter_spscore(chrm, data_root, window, threshold):
 @window_options
 def fit_spscore(chrm, data_root, window, threshold):
     """Fit GT_CpG_ss to the sp_score-filtered alignment and pickle the result."""
-    from estimating_ud.stages import quality as stage
+    from estimating_ud.by_chromosome import quality as stage
 
     for path in stage.fit_spscore(chrm, data_root, window, threshold):
         click.echo(path)
@@ -718,7 +739,7 @@ def fit_spscore(chrm, data_root, window, threshold):
 )
 @results_option
 def ens_spscore(data_root, window, threshold, chromosomes, results):
-    """ENS of every fit-spscore pickle (writes results/tables/trinuc_ENS_spscore_*.csv)."""
-    from estimating_ud.stages import quality as stage
+    """ENS of every fit-spscore pickle (writes results/tables/by_chromosome/trinuc_ENS_spscore_*.csv)."""
+    from estimating_ud.by_chromosome import quality as stage
 
-    click.echo(stage.write_ens_spscore(data_root, tables_dir_of(results), window, threshold, chromosomes))
+    click.echo(stage.write_ens_spscore(data_root, by_chromosome_tables_dir_of(results), window, threshold, chromosomes))

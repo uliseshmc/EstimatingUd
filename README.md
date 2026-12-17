@@ -14,14 +14,21 @@ root when the variable is not exported.
 ```
 pyproject.toml            package metadata and dependency pins
 requirements-udenv.txt    exact pip freeze of the project env (install with --no-deps)
-src/estimating_ud/        apps.py, models.py, dinuc_models.py, oman_model.py, regions.py, config.py, cli.py, stages/
-scripts/slurm/            one array job per stage, calling `ud`
-scripts/download/         one array job per region, calling `eti`
+src/estimating_ud/        apps.py, models.py, dinuc_models.py, oman_model.py, fitting.py, ens.py, mutation.py, regions.py, config.py, cli.py,
+                          by_chromosome/ (the stages of the analysis by chromosome), deSenaMethylation/ (sperm methylation tables),
+                          stages/ (region BED files)
+scripts/slurm/            one job per stage, calling `ud`; the wrappers of the analysis by chromosome are in by_chromosome/,
+                          those of the methylation tables in deSenaMethylation/
+scripts/download/         one array job per region, calling `eti`; the wrappers are in by_chromosome/
 scripts/submit.sh         creates logs/ then sbatch
-notebooks/                02, 04, 05: figures from the tables; exploratory/ for the alignment-quality work
-results/tables, figures   tables written by `ud`, figures drawn by the notebooks
-tests/                    pytest suite on synthetic fixtures (no real data needed)
-docs/                     the pipeline documents, read them before changing a stage
+notebooks/                by_chromosome/ for 02, 04, 05: figures from the tables; deSenaMethylation/ for notebook 06;
+                          exploratory/ for the alignment-quality work
+results/tables, figures   tables written by `ud`, figures drawn by the notebooks; those of the analysis by chromosome in by_chromosome/,
+                          those of the methylation data in deSenaMethylation/
+tests/                    pytest suite on synthetic fixtures (no real data needed); by_chromosome/ and deSenaMethylation/
+                          for the tests of those stages
+docs/                     by_chromosome/ for the pipeline documents, read them before changing a stage;
+                          deSenaMethylation/ for the methylation data
 archive/                  earlier generations of the pipeline, kept for reference only
 ```
 
@@ -50,7 +57,7 @@ ud rna-coords                                        # intergenic RNA gene table
 ud filter-noncds  --chrm 22 --submodel singlent      # stage 3 (there is no stage 2); nothing kept within --gap-flank (6) columns of a gap
 ud human-triplets --chrm 22                          # trinucleotide counts per region on the Human genome
 ud fit            --chrm 22 --submodel singlent      # stage 4
-ud constraint                                        # stage 5: ENS, constraint and mean/SEM tables in results/tables/ (*_gapflank_6bpomitted.csv)
+ud constraint                                        # stage 5: ENS, constraint and mean/SEM tables in results/tables/by_chromosome/ (*_gapflank_6bpomitted.csv)
 ud quality --help                                    # alignment-quality branch (no longer the neutral reference since 2026-12-15)
 ud constraint --neutral quality                      # stage 5 against the quality-aligned intergenicAR (trinuc); no longer used
 ud mutability                                        # mutation rates, U_T and lengths per region
@@ -66,15 +73,15 @@ position of a region on the Human genome (tables ending in `_UTwholegenome`). Wi
 sitesin_trinucmodel` they count only the positions in the filtered trinucleotide alignments, the
 ones the constraint is estimated on (tables ending in `_sitesin_trinucmodel_gapflank_6bpomitted`).
 The first is an upper bound for U_T and the second a lower bound;
-`docs/pipeline_constraint_estimates.md` says why. Both hold the nine regions that have a constraint.
+`docs/by_chromosome/pipeline_constraint_estimates.md` says why. Both hold the nine regions that have a constraint.
 
 Then run notebooks 02, 04 and 05 for the figures, and the `_sitesin_trinucmodel` copies of 04 and
 05 for the second U_T; they compute nothing.
 
 Repeat stages 1 to 4 with `--submodel trinuc`. On the cluster, submit the wrappers from the
-repo root: `scripts/submit.sh scripts/slurm/04_fit.sh`. The full order, from download to
-Ud, is in `docs/pipeline_downloaddata.md`, `docs/pipeline_filtering.md` and
-`docs/pipeline_constraint_estimates.md`. The alignment-quality side branch (`ud quality`) is
-described in `docs/pipeline_qualityaligned.md`. Since 2026-12-15 its fit is no longer to be the
+repo root: `scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh`. The full order, from download to
+Ud, is in `docs/by_chromosome/pipeline_downloaddata.md`, `docs/by_chromosome/pipeline_filtering.md` and
+`docs/by_chromosome/pipeline_constraint_estimates.md`. The alignment-quality side branch (`ud quality`) is
+described in `docs/by_chromosome/pipeline_qualityaligned.md`. Since 2026-12-15 its fit is no longer to be the
 neutral reference of the constraint, and since 2026-12-17 `ud uobs` no longer reads it: it reads
 the trinucleotide table of `ud constraint`.

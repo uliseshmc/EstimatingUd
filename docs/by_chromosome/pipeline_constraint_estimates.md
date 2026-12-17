@@ -1,6 +1,6 @@
 # Model fitting and constraint
 
-These instructions assume `docs/pipeline_filtering.md` is finished, `Udenv` is active and
+These instructions assume `docs/by_chromosome/pipeline_filtering.md` is finished, `Udenv` is active and
 `DATA_HUMCHIMPORANGOR114` is set.
 
 ## Stage 4: fitting time non-reversible substitution models
@@ -17,13 +17,13 @@ discrete edge. Trinucleotide fits use the models registered by `estimating_ud.mo
 
 The results are pickled to `<region>/chrm<chr>/sm_output/singlent_lh.pickle` or
 `trinucleotide_lh.pickle` for cds. A non-cds region is fitted on the alignment stage 3 filtered
-with the gap flank (`--gap-flank`, default 6; `docs/pipeline_filtering.md`), and its pickle carries
+with the gap flank (`--gap-flank`, default 6; `docs/by_chromosome/pipeline_filtering.md`), and its pickle carries
 the same label: `singlent_lh_gapflank_6bpomitted.pickle` or `trinucleotide_lh_gapflank_6bpomitted.pickle`.
 These binaries are sensitive to the library versions: fit and summarise in the same environment.
 
-On the cluster: `scripts/submit.sh scripts/slurm/04_fit.sh`. The cds fits do not depend on the
+On the cluster: `scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh`. The cds fits do not depend on the
 flank, so after filtering the non-cds regions again only those eight need fitting:
-`REGIONS="intronsAR utr3 utr5 introns intergenicAR distalIG proximal5IG proximal3IG" scripts/submit.sh scripts/slurm/04_fit.sh --array=1-23`.
+`REGIONS="intronsAR utr3 utr5 introns intergenicAR distalIG proximal5IG proximal3IG" scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh --array=1-23`.
 
 ## Stage 5: expected number of substitutions and constraint
 
@@ -42,10 +42,10 @@ table as `IGAR`.
 non-cds regions, intergenicAR included, and the cds fits, which have none. The regions and the
 neutral reference therefore went through the same filter (since 2026-12-15).
 
-Outputs: `results/tables/{singlent,trinuc}_ENS_gapflank_6bpomitted.csv`,
+Outputs: `results/tables/by_chromosome/{singlent,trinuc}_ENS_gapflank_6bpomitted.csv`,
 `_constraint_gapflank_6bpomitted.csv` and `_constraint_mean_sem_gapflank_6bpomitted.csv`. Use
 `--submodel`, `--chrm` and `--results-dir` to restrict or redirect; on the cluster,
-`scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`. The tables without the gap-flank
+`scripts/submit.sh scripts/slurm/by_chromosome/05_ens_constraint_tables.sh`. The tables without the gap-flank
 label (`trinuc_ENS.csv` and the others) are of the filter used before and are written by nothing.
 
 The ENS and constraint tables hold chromosomes 1-22 and X with the constraint as computed. The
@@ -69,10 +69,10 @@ ud constraint --neutral quality
 ```
 
 The same three tables for the trinucleotide model, measured against the intergenicAR fit of the
-sp_score-filtered alignment (`ud quality fit-spscore`, `docs/pipeline_qualityaligned.md`) and not
+sp_score-filtered alignment (`ud quality fit-spscore`, `docs/by_chromosome/pipeline_qualityaligned.md`) and not
 against the stage 4 intergenicAR fit. Their names end in
 `_qualityneutral_window60_qualitythreshold0.5.csv`. This is the constraint U_obs is built on. On
-the cluster, `NEUTRAL=quality scripts/submit.sh scripts/slurm/05_ens_constraint_tables.sh`.
+the cluster, `NEUTRAL=quality scripts/submit.sh scripts/slurm/by_chromosome/05_ens_constraint_tables.sh`.
 
 ## Mutability, U_T and U_obs
 
@@ -161,7 +161,7 @@ U_obs:
 | proximal3IG | 12,389,447 | 7,412,892 | 0.60 | 0.06 | 0.03 |
 
 The share counted of intronsAR is not the share of a subset (see above). Every value is in
-`results/tables/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv`.
+`results/tables/by_chromosome/UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv`.
 
 Run of 2026-12-08, for the record: the quality-neutral constraint, the filter without a flank,
 eight regions.
@@ -173,12 +173,12 @@ eight regions.
 
 There the lower bound is 77.6% of the upper one in U_T and 78.7% in U_obs, and the mutation rate of
 a region differs by 1% or less, except in utr5 (3.8% lower on the filtered positions). The values
-per region are in `results/tables/UT_methods_comparison_sitesin_trinucmodel.csv`.
+per region are in `results/tables/by_chromosome/using_sps_quality/UT_methods_comparison_sitesin_trinucmodel.csv`.
 
 The lower bound is computed with:
 
 ```
-ud triplets-sitesin-trinucmodel --chrm $chr     # chromosomes 1-22; scripts/slurm/03d_triplets_sitesin_trinucmodel.sh
+ud triplets-sitesin-trinucmodel --chrm $chr     # chromosomes 1-22; scripts/slurm/by_chromosome/03d_triplets_sitesin_trinucmodel.sh
 ud mutability --sites sitesin_trinucmodel
 ud uobs --sites sitesin_trinucmodel
 ud compare-sites
@@ -205,7 +205,7 @@ ud compare-sites
 - `ud uobs --sites sitesin_trinucmodel` reads the same constraint table with the same rule, and
   the U_T of the gap flank of that constraint only, and writes the three U_obs tables
   `Uobs_*_sitesin_trinucmodel_gapflank_6bpomitted.csv`. The three tables without the gap-flank
-  label in `results/tables/` are of 2026-12-08. The summary has no column for the share of counted
+  label, in `results/tables/by_chromosome/using_sps_quality/`, are of 2026-12-08. The summary has no column for the share of counted
   positions that have a constraint: every counted position has one.
 - `ud compare-sites` writes `UT_methods_comparison_sitesin_trinucmodel_gapflank_6bpomitted.csv`:
   per region and in total, the number of sites, mutation rate, U_T and U_obs of both methods and
@@ -214,12 +214,12 @@ ud compare-sites
 A position that the constraint data holds twice (overlapping genes in intronsAR, `docs/todo.md`) is
 counted twice here. Six cds genes whose Human coding length is not a multiple of three are in the
 constraint data and not in the counts (5,601 bases); the stage log names them. The details and the decisions are
-in `docs/human_seqtodo_plan.md`, chunk 6.
+in `docs/by_chromosome/human_seqtodo_plan.md`, chunk 6.
 
 ## Figures
 
-Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/tables/` and write
-`results/figures/`; no table is computed or written in a notebook.
+Run the notebooks in `notebooks/` with the `Udenv` kernel. They read `results/tables/by_chromosome/` and write
+`results/figures/by_chromosome/`; no table is computed or written in a notebook.
 
 - `02_summarystats_constraint.ipynb`: constraint per region for the two models
   (`constraint_by_region.png`). The trinucleotide bars use the quality-neutral table, the
@@ -240,7 +240,7 @@ There is no notebook 03: the mutability calculation it held is `ud mutability`.
 The `*_mean_sem*.csv` tables keep pandas' unstacked layout (first column `mean`/`sem`, then
 `Region`, then the value); `constraint.load_mean_sem` reads it.
 
-Five tables in `results/tables/` belong to the earlier method (U_T from `human_seq.fa`, chromosome X
+Five tables in `results/tables/by_chromosome/using_sps_quality/` belong to the earlier method (U_T from `human_seq.fa`, chromosome X
 included) and are written by nothing any more: `mutability_motiflength3.csv`,
 `average_mutrates_motiflength3_mean_sem.csv`, `UT_perregion_motiflength3.csv`,
 `length_perregion.csv` and `Uobs_qualityneutral_window60_qualitythreshold0.5.csv`.

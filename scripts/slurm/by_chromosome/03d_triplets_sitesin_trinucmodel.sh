@@ -11,7 +11,7 @@
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
 # Trinucleotide counts on the filtered trinucleotide alignments, the nine regions with a constraint:
-# $DATA/human_triplets_sitesin_trinucmodel_gapflank_<x>bpomitted/chrm<chr>.csv (docs/human_seqtodo_plan.md, chunk 6).
+# $DATA/human_triplets_sitesin_trinucmodel_gapflank_<x>bpomitted/chrm<chr>.csv (docs/by_chromosome/human_seqtodo_plan.md, chunk 6).
 # Every region but cds: reads trinucleotide_filtered_gapflank_<x>bpomitted.fa, its alnstat and its
 # stretches table (stage 3) and $DATA/install; the raw fragments are not opened. cds: reads the raw
 # cds files and cds/chrm<chr>/trinucleotide_filtered.fa, and aligns every gene again, as in stage 1.

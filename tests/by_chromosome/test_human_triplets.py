@@ -10,9 +10,9 @@ from click.testing import CliRunner
 from estimating_ud import regions
 from estimating_ud import triplet_coords as tc
 from estimating_ud import triplet_counts as tn
-from estimating_ud.stages import human_triplets
+from estimating_ud.by_chromosome import human_triplets
 
-from .test_triplet_coords import DISTANCE, EXPECTED, GENES, LENGTH, RNA, install, repeats_of
+from tests.triplet_coords.test_triplet_coords import DISTANCE, EXPECTED, GENES, LENGTH, RNA, install, repeats_of
 
 B = tc.Block
 

@@ -25,7 +25,7 @@ label are those of the filter used until 2026-12-15; nothing writes them any mor
     <data_root>/annotations_coordinates/genomic_regions/<region>.bed   where each of the eleven regions of triplet_coords
                                                        lies on the genome, every chromosome in one file (ud regions-bed)
     <data_root>/<region>/quality_aligned_chrm<chr>/    sp_score-filtered alignment and its fit (ud quality)
-    <data_root>/methylation_coordinates/               sperm CpG methylation (docs/methylation_data.md). The folder itself holds
+    <data_root>/methylation_coordinates/               sperm CpG methylation (docs/deSenaMethylation/methylation_data.md). The folder itself holds
                                                        the final tables, the original archive, the summary and liftover_data/;
                                                        the tables computed on the way are in intermediate_files/
                                                        (user's decision, 2026-12-16)
@@ -114,7 +114,7 @@ QUALITY_THRESHOLD = 0.5
 # Every region of CONSTRAINT_REGIONS, in the order of the x axis of the figures, and the name shown
 # there. intergenicAR is the neutral reference and has no constraint, so it is not among them. These
 # are the regions of the constraint figure (notebook 02) and the regions that get a U_T, across the
-# whole genome and on the sites in the trinucleotide model alike (stages.mutability.Sites.ut_regions;
+# whole genome and on the sites in the trinucleotide model alike (by_chromosome.mutability.Sites.ut_regions;
 # the second counts intergenic_RNA since it reads the gap-flank alignments).
 CONSTRAINT_REGION_LABELS = {
     "cds": "CDS",
@@ -160,7 +160,7 @@ def check_coordinate_named(folder: Path, region: str) -> None:
             msg = (
                 f"{folder} holds fragments that are not named by coordinates (for example {path.name}). "
                 f"It looks like the per-gene download used before the {region!r} region was extracted by "
-                f"coordinates; extract it again with scripts/download/{region}.sh before filtering."
+                f"coordinates; extract it again with scripts/download/by_chromosome/{region}.sh before filtering."
             )
             raise ValueError(msg)
 
@@ -239,7 +239,7 @@ METHYLATION_CPG_TABLES = ("mean_cpgwindows", "samples")
 
 
 def methylation_archive(data_root: Path) -> Path:
-    """The tar of the 20 sperm methylation samples of GEO series GSE222340 (docs/methylation_data.md)."""
+    """The tar of the 20 sperm methylation samples of GEO series GSE222340 (docs/deSenaMethylation/methylation_data.md)."""
     return methylation_dir(data_root) / METHYLATION_ARCHIVE
 
 

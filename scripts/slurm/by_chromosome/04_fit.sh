@@ -10,11 +10,11 @@
 #SBATCH --account=masel
 #SBATCH --partition=standard
 # Submit from the repo root with scripts/submit.sh (it creates logs/ first).
-# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/04_fit.sh
+# Limit it to some regions with REGIONS="utr5 utr3 introns" scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh
 # The non-cds regions are fitted on the alignments of the gap flank of stage 3 (6 columns, or GAP_FLANK=<columns>
 # in front of scripts/submit.sh) and their pickles carry its label; cds has none. The cds fits do not depend on
 # the flank: to fit the non-cds regions alone,
-#     REGIONS="intronsAR utr3 utr5 introns intergenicAR distalIG proximal5IG proximal3IG intergenic_RNA" scripts/submit.sh scripts/slurm/04_fit.sh --array=1-23
+#     REGIONS="intronsAR utr3 utr5 introns intergenicAR distalIG proximal5IG proximal3IG intergenic_RNA" scripts/submit.sh scripts/slurm/by_chromosome/04_fit.sh --array=1-23
 # Without REGIONS every region of regions.REGIONS is fitted, intergenic_RNA included (since 2026-12-16): a region
 # that stage 3 has not filtered for the chromosome stops the task with FileNotFoundError.
 

@@ -64,6 +64,32 @@ def data_root(override: str | os.PathLike | None = None) -> Path:
     return Path(value).expanduser()
 
 
+# The tables and figures of the analysis by chromosome are in this sub-folder of results/tables and
+# of results/figures (estimating_ud.by_chromosome writes the tables, notebooks 02, 04 and 05 read them).
+BY_CHROMOSOME = "by_chromosome"
+
+# Those of the sperm methylation data of GSE222340 are in this one (estimating_ud.deSenaMethylation
+# writes methylation_liftover_summary.csv, notebook 06 draws the figures).
+DESENA_METHYLATION = "deSenaMethylation"
+
+
+def _analysis_results_dir(analysis: str, kind: str, override: str | os.PathLike | None) -> Path:
+    if kind not in ("tables", "figures"):
+        msg = f"kind must be tables or figures, got {kind!r}"
+        raise ValueError(msg)
+    return results_dir(f"{kind}/{analysis}", override)
+
+
+def by_chromosome_results_dir(kind: str, override: str | os.PathLike | None = None) -> Path:
+    """Return (and create) ``results/<kind>/by_chromosome``; ``kind`` is ``tables`` or ``figures``."""
+    return _analysis_results_dir(BY_CHROMOSOME, kind, override)
+
+
+def desena_methylation_results_dir(kind: str, override: str | os.PathLike | None = None) -> Path:
+    """Return (and create) ``results/<kind>/deSenaMethylation``; ``kind`` is ``tables`` or ``figures``."""
+    return _analysis_results_dir(DESENA_METHYLATION, kind, override)
+
+
 def results_dir(subdir: str | None = None, override: str | os.PathLike | None = None) -> Path:
     """Return (and create) the results directory, optionally a sub-directory of it."""
     if override:

@@ -1,4 +1,4 @@
-"""Blocks of the filtered alignments: U_T on the sites in the trinucleotide model (docs/human_seqtodo_plan.md, chunk 6).
+"""Blocks of the filtered alignments: U_T on the sites in the trinucleotide model (docs/by_chromosome/human_seqtodo_plan.md, chunk 6).
 
 The trinucleotide model is fitted on the filtered alignment of each region: for cds
 ``cds/chrm<chr>/trinucleotide_filtered.fa`` (stage 1), for every other region
@@ -214,7 +214,7 @@ def oriented(codes: numpy.ndarray, record_strand: int, read_strand: int) -> nump
 
 # ---------------------------------------------------------------- the stretches stage 3 kept of a non-cds region
 
-# the columns of the stretches table of stage 3 (``stages.filter_noncds`` writes it)
+# the columns of the stretches table of stage 3 (``by_chromosome.filter_noncds`` writes it)
 STRETCH_COLUMNS = ("fragment", "strand", "genome_start", "genome_stop", "aln_start", "aln_stop")
 
 
